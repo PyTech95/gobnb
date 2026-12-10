@@ -8,9 +8,10 @@ services:
     rootDir: backend
     plan: free               # sleeps after 15 min idle; switch to starter for always-on + live chat
     region: singapore
-    buildCommand: pip install -r requirements.txt
+    buildCommand: ./build.sh
     # Keep ONE instance/worker: live chat sockets and the hourly job run in-process.
-    startCommand: uvicorn server:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips '*'
+    # start.sh runs a temporary in-container MongoDB when MONGO_URL is empty (demo only).
+    startCommand: ./start.sh
     healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION

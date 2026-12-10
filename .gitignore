@@ -120,3 +120,4 @@ frontend/node_modules/.cache/default-development/8.pack
 # Example env files are safe to commit
 !.env.example
 !*.env.example
+backend/.mongo/

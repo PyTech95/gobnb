@@ -1,24 +1,12 @@
-# Render Blueprint for GoBnB: database (MongoDB with a disk), API (FastAPI) and website (static React).
-# Everything runs in the same region and talks over Render's private network.
-# See docs/HOSTING.md.
+# Render Blueprint for GoBnB (starter setup, no card needed): API (FastAPI, free plan) and
+# website (static React). Database: MongoDB Atlas free cluster (paste its URL as MONGO_URL).
+# For always-on hosting with the database on Render, use render.paid.yaml instead. See docs/HOSTING.md.
 services:
-  - type: pserv
-    name: gobnb-mongo
-    runtime: image
-    image:
-      url: docker.io/library/mongo:7
-    plan: starter
-    region: singapore
-    disk:
-      name: mongo-data
-      mountPath: /data/db
-      sizeGB: 1
-
   - type: web
     name: gobnb-api
     runtime: python
     rootDir: backend
-    plan: starter            # always-on; the free plan sleeps and drops live chat
+    plan: free               # sleeps after 15 min idle; switch to starter for always-on + live chat
     region: singapore
     buildCommand: pip install -r requirements.txt
     # Keep ONE instance/worker: live chat sockets and the hourly job run in-process.
@@ -27,11 +15,8 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.13.4
-      - key: MONGO_URL
-        fromService:
-          type: pserv
-          name: gobnb-mongo
-          property: hostport
+      - key: MONGO_URL           # MongoDB Atlas connection string (mongodb+srv://...)
+        sync: false
       - key: DB_NAME
         value: gobnb_db
       - key: JWT_SECRET          # also encrypts saved Razorpay keys: never change it after launch

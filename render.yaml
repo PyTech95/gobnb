@@ -23,15 +23,9 @@ services:
       - key: JWT_SECRET          # also encrypts saved Razorpay keys: never change it after launch
         generateValue: true
       - key: CORS_ORIGINS        # website host; add your own domain here later (comma-separated)
-        fromService:
-          type: web
-          name: gobnb-web
-          property: host
+        sync: false             # full https URL, e.g. https://gobnb-web-xxxx.onrender.com (Render's `host` gives a bare internal name)
       - key: PUBLIC_WEB_URL      # used in emails and reset links; change to your domain later
-        fromService:
-          type: web
-          name: gobnb-web
-          property: host
+        sync: false             # full https URL, e.g. https://gobnb-web-xxxx.onrender.com (Render's `host` gives a bare internal name)
       - key: PAYMENTS_DEMO_MODE  # demo payments while testing; turn off in Admin > Settings before launch
         value: "true"
       - key: ADMIN_EMAIL         # first super admin, created only on an empty database
@@ -68,9 +62,6 @@ services:
         value: public, max-age=31536000, immutable
     envVars:
       - key: REACT_APP_BACKEND_URL
-        fromService:
-          type: web
-          name: gobnb-api
-          property: host
+        sync: false             # full https URL of the API, e.g. https://gobnb-api-xxxx.onrender.com
       - key: REACT_APP_LOGO_URL
         sync: false

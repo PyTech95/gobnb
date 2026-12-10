@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")"
 pip install -r requirements.txt
-if [ -z "${MONGO_URL}" ] && [ ! -x .mongo/bin/mongod ]; then
+if [ ! -x .mongo/bin/mongod ]; then   # small; only used when MONGO_URL is empty
   . /etc/os-release
   case "${VERSION_ID}" in
     24.04) DIST=ubuntu2404 ;; 22.04) DIST=ubuntu2204 ;; 20.04) DIST=ubuntu2004 ;; 12) DIST=debian12 ;; 11) DIST=debian11 ;; *) DIST=ubuntu2204 ;;

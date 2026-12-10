@@ -7,6 +7,7 @@ set -e
 cd "$(dirname "$0")"
 if [ -z "${MONGO_URL}" ]; then
   echo "MONGO_URL not set -> starting temporary in-container MongoDB (data is NOT kept)"
+  [ -x ./.mongo/bin/mongod ] || ./build.sh   # fetch the MongoDB binary if the build skipped it
   mkdir -p /tmp/mongo-data
   ./.mongo/bin/mongod --dbpath /tmp/mongo-data --bind_ip 127.0.0.1 --port 27017 \
     --wiredTigerCacheSizeGB 0.25 --nounixsocket --fork --logpath /tmp/mongod.log

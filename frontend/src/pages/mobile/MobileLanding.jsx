@@ -1,3 +1,4 @@
+import { isGuestFavourite, isInstantBook } from '../../lib/listing';
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -13,6 +14,7 @@ import usePropertySearch, { EMPTY_FILTERS } from '../../hooks/usePropertySearch'
 import useWishlist from '../../hooks/useWishlist';
 import FiltersDialog from '../../components/features/FiltersDialog';
 import NotificationBell from '../../components/features/NotificationBell';
+import { HomeHero, PopularDestinations, TrustStrip, HostCta } from '../../components/home/HomeSections';
 
 
 // Airbnb-style category icons
@@ -75,6 +77,7 @@ const MobileLanding = () => {
         params.guests ? `${params.guests} guest${params.guests > 1 ? 's' : ''}` : 'Add guests',
     ].join(' · ');
     const hasSearch = params.location || params.check_in || params.guests || activeFilterCount > 0;
+    const showHome = !hasSearch && selectedCategory === 'all';
 
     const nextImage = (e, propertyId, totalImages) => {
         e.preventDefault();
@@ -146,6 +149,15 @@ const MobileLanding = () => {
 
             {/* Main Content */}
             <main className="px-4 pt-2">
+                {showHome && (
+                    <>
+                        <HomeHero firstName={user?.name?.split(' ')[0]} onOpenSearch={openSearch} />
+                        <PopularDestinations onPick={(place) => { update({ location: place }); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+                        <TrustStrip />
+                        <h2 className="text-xl font-bold text-stone-900 mb-1">Stays guests love</h2>
+                        <p className="text-sm text-stone-500 mb-4">Top-rated homes, villas and resorts</p>
+                    </>
+                )}
                 {loading ? (
                     <div className="space-y-6">
                         {[1, 2, 3].map(i => (
@@ -250,9 +262,10 @@ const MobileLanding = () => {
                                         )}
 
                                         {/* Guest Favorite Badge */}
-                                        {property.rating_avg >= 4.5 && property.review_count >= 3 && (
-                                            <div className="absolute top-3 left-3 bg-white px-3 py-1.5 rounded-full shadow-sm">
-                                                <span className="text-xs font-semibold">Guest favourite</span>
+                                        {(isGuestFavourite(property) || isInstantBook(property)) && (
+                                            <div className="absolute top-3 left-3 flex gap-1">
+                                                {isGuestFavourite(property) && <span className="bg-white px-3 py-1.5 rounded-full shadow-sm text-xs font-semibold">Guest favourite</span>}
+                                                {isInstantBook(property) && <span className="bg-white px-3 py-1.5 rounded-full shadow-sm text-xs font-semibold">⚡ Instant</span>}
                                             </div>
                                         )}
                                     </div>
@@ -282,6 +295,7 @@ const MobileLanding = () => {
                         })}
                     </div>
                 )}
+                {showHome && !loading && <HostCta />}
             </main>
 
             {/* Full Screen Search Modal */}

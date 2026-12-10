@@ -28,6 +28,7 @@ from pydantic import BaseModel, Field
 from server import (  # noqa: E402  (circular import is safe: server is fully loaded)
     User,
     _has_date_conflict,
+    _has_date_conflict_excluding,
     _to_utc,
     db,
     get_current_user,
@@ -393,6 +394,16 @@ async def _mark_paid(booking: dict, payment_id: str, order_id: str, method: str)
     })
     prop = await db.properties.find_one(prop_query(str(booking.get("property_id"))))
     title = (prop or {}).get("title", "your property")
+    # Instant Book: confirm at once when the dates are still free.
+    if (prop or {}).get("instant_book") and booking.get("status") == "pending" \
+            and not await _has_date_conflict_excluding(booking):
+        await db.bookings.update_one(booking_key(booking), {"$set": {
+            "status": "confirmed", "confirmed_at": now_utc().isoformat(), "instant_booked": True}})
+        await notify(booking.get("guest_id"), "booking_confirmed", "Booking confirmed!",
+                     f"Your stay at {title} is confirmed (Instant Book).", "/dashboard")
+        await notify(booking.get("host_id"), "booking_confirmed", "New Instant Book reservation",
+                     f"A guest has paid and booked {title}. The booking is confirmed.", "/host/dashboard")
+        return
     await notify(booking.get("host_id"), "booking_request", "New booking request",
                  f"A guest has paid and requested to stay at {title}. Please accept or decline within 24 hours.",
                  "/host/dashboard")
@@ -764,6 +775,7 @@ async def search_properties(
     check_out: Optional[str] = None,
     sort: Optional[str] = None,           # price_asc | price_desc | rating | newest
     keyword: Optional[str] = None,        # regex-free words matched in title/description/location/amenities
+    instant_book: Optional[bool] = None,  # only listings guests can book without waiting
     skip: int = 0,
     limit: int = 30,
 ):
@@ -786,6 +798,8 @@ async def search_properties(
         price["$lte"] = max_price
     if price:
         q["price_per_night"] = price
+    if instant_book:
+        q["instant_book"] = True
     if guests:
         q["max_guests"] = {"$gte": guests}
     if bedrooms:
@@ -887,6 +901,18 @@ async def update_profile(data: ProfileIn, current_user: User = Depends(get_curre
     upd = {k: v for k, v in data.model_dump().items() if v is not None}
     if upd:
         await db.users.update_one({"_id": oid(current_user.id)}, {"$set": upd})
+    user = await db.users.find_one({"_id": oid(current_user.id)})
+    return clean(user)
+
+
+@router.post("/auth/become-host")
+async def become_host(current_user: User = Depends(get_current_user)):
+    """One app, two modes: a guest account can start hosting and still book trips."""
+    if current_user.role == "guest":
+        await db.users.update_one({"_id": oid(current_user.id)},
+                                  {"$set": {"role": "host", "host_since": now_utc().isoformat()}})
+    elif current_user.role != "host":
+        raise HTTPException(status_code=400, detail="This account cannot switch to hosting")
     user = await db.users.find_one({"_id": oid(current_user.id)})
     return clean(user)
 

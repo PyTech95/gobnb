@@ -24,7 +24,7 @@ import { format } from 'date-fns';
 import { toast } from 'sonner';
 import ChatWindow from '../components/ChatWindow';
 import { API } from '../lib/config';
-import { api, formatINR } from '../lib/api';
+import { api, errorMessage, formatINR } from '../lib/api';
 import { LOGO_URL } from '../lib/brand';
 import PaymentDialog from '../components/features/PaymentDialog';
 import CancelBookingDialog from '../components/features/CancelBookingDialog';
@@ -36,7 +36,15 @@ import ArrivalGuide from '../components/features/ArrivalGuide';
 
 
 const GuestDashboard = () => {
-    const { user, logout } = useAuth();
+    const { user, logout, becomeHost } = useAuth();
+    const switchToHosting = async () => {
+        try {
+            if (user?.role !== 'host') await becomeHost();
+            navigate('/host/dashboard');
+        } catch (e) {
+            toast.error(errorMessage(e, 'Could not switch to hosting. Please try again.'));
+        }
+    };
     const navigate = useNavigate();
     const [bookings, setBookings] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -250,6 +258,10 @@ const GuestDashboard = () => {
                                     <DropdownMenuItem onClick={() => setView('saved')} className="flex items-center gap-2">
                                         <Heart className="h-4 w-4" />
                                         Saved
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={switchToHosting} className="flex items-center gap-2 font-medium" data-testid="switch-to-hosting">
+                                        <Home className="h-4 w-4" />
+                                        {user?.role === 'host' ? 'Switch to hosting' : 'Become a host'}
                                     </DropdownMenuItem>
                                     <DropdownMenuSeparator />
                                     <DropdownMenuItem onClick={() => setView('account')} className="flex items-center gap-2">

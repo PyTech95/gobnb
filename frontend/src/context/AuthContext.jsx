@@ -94,6 +94,14 @@ export const AuthProvider = ({ children }) => {
       }
   }
 
+  // One app, two modes: a guest account starts hosting (keeps its trips).
+  const becomeHost = async () => {
+    const res = await axios.post(`${API}/auth/become-host`);
+    setUser(res.data);
+    localStorage.setItem('user', JSON.stringify(res.data));
+    return res.data;
+  };
+
   const logout = () => {
     try { googleLogout(); } catch (e) { /* Google sign-in not configured */ }
     resetWishlistCache();
@@ -105,7 +113,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, login, googleLogin, logout, register, loading, refreshUser: fetchUser }}>
+    <AuthContext.Provider value={{ user, token, login, googleLogin, logout, register, loading, refreshUser: fetchUser, becomeHost }}>
       {children}
     </AuthContext.Provider>
   );

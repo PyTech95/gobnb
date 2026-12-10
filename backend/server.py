@@ -157,6 +157,8 @@ class PropertyCreate(BaseModel):
     fire_extinguisher: Optional[bool] = False
     first_aid_kit: Optional[bool] = False
     cancellation_policy: Optional[str] = "flexible"
+    # Instant Book: a paid booking is confirmed at once, without waiting for the host
+    instant_book: Optional[bool] = False
     # Arrival guide (shown only to the host and to guests with a confirmed booking)
     arrival_instructions: Optional[str] = None
     wifi_name: Optional[str] = None
@@ -209,6 +211,9 @@ class Property(BaseModel):
     fire_extinguisher: Optional[bool] = False
     first_aid_kit: Optional[bool] = False
     cancellation_policy: Optional[str] = "flexible"
+    instant_book: Optional[bool] = False
+    rating_avg: Optional[float] = None
+    review_count: Optional[int] = 0
     is_approved: bool = False
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     model_config = ConfigDict(populate_by_name=True, arbitrary_types_allowed=True)

@@ -6,6 +6,8 @@
 #   REACT_APP_PUBLIC_WEB_URL   website URL (default: the Render demo site)
 #   ANDROID_KEYSTORE_BASE64    base64 of the upload keystore (.jks)
 #   ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+#   PLAY_SERVICE_ACCOUNT_JSON  (optional) Play Developer API key; when set, the AAB is
+#                              uploaded to the chosen Play track (see scripts/play_upload.py)
 # Without the keystore secrets the build still runs and is signed with a debug key
 # (fine for testing the APK; the .aab must then be signed with the upload key before Play upload).
 name: Android app
@@ -16,6 +18,16 @@ on:
         description: Version shown in the store (e.g. 1.0.0)
         default: 1.0.0
         required: true
+      play_track:
+        description: Upload to this Google Play track (none = don't upload)
+        default: internal
+        type: choice
+        options: [internal, alpha, beta, production, none]
+      play_status:
+        description: Release status (draft until the app's first review is done)
+        default: draft
+        type: choice
+        options: [draft, completed]
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -65,3 +77,15 @@ jobs:
           path: |
             frontend/android/app/build/outputs/bundle/release/*.aab
             frontend/android/app/build/outputs/apk/release/*.apk
+      - name: Upload to Google Play
+        if: inputs.play_track != 'none'
+        working-directory: .
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::warning::No PLAY_SERVICE_ACCOUNT_JSON secret: skipping Play upload"; exit 0
+          fi
+          pip install --quiet google-api-python-client google-auth
+          python scripts/play_upload.py frontend/android/app/build/outputs/bundle/release/*.aab \
+            --track "${{ inputs.play_track }}" --status "${{ inputs.play_status }}" --images store/android

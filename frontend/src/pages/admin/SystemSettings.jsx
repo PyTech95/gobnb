@@ -1,0 +1,151 @@
+import React, { useEffect, useState } from 'react';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { Badge } from '@/components/ui/badge';
+import { CreditCard, ExternalLink, Copy, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { api, errorMessage } from '../../lib/api';
+import { refreshAppConfig } from '../../hooks/useAppConfig';
+import AccountSettings from '../../components/features/AccountSettings';
+
+const MODE = {
+    live: ['Live payments', 'bg-green-100 text-green-700'],
+    test: ['Razorpay test mode', 'bg-blue-100 text-blue-700'],
+    demo: ['Demo mode (no real money)', 'bg-amber-100 text-amber-800'],
+    disabled: ['Payments off', 'bg-red-100 text-red-700'],
+};
+
+const PaymentSettings = () => {
+    const [s, setS] = useState(null);
+    const [form, setForm] = useState({ key_id: '', key_secret: '', webhook_secret: '', fee: '', commission: '' });
+    const [busy, setBusy] = useState('');
+    const [test, setTest] = useState(null);
+
+    const load = () => api.get('/admin/settings/payments').then(({ data }) => {
+        setS(data);
+        setForm({ key_id: data.razorpay_key_id || '', key_secret: '', webhook_secret: '', fee: data.guest_service_fee_percent, commission: data.host_commission_percent });
+    }).catch((e) => toast.error(errorMessage(e)));
+    useEffect(() => { load(); }, []);
+
+    const save = async (e) => {
+        e.preventDefault();
+        setBusy('save'); setTest(null);
+        try {
+            const { data } = await api.put('/admin/settings/payments', {
+                razorpay_key_id: form.key_id.trim(),
+                razorpay_key_secret: form.key_secret.trim() || null,
+                razorpay_webhook_secret: form.webhook_secret.trim() || null,
+                guest_service_fee_percent: Number(form.fee),
+                host_commission_percent: Number(form.commission),
+            });
+            setS(data); setForm({ ...form, key_secret: '', webhook_secret: '' });
+            refreshAppConfig();
+            toast.success('Payment settings saved');
+        } catch (err) { toast.error(errorMessage(err)); } finally { setBusy(''); }
+    };
+
+    const runTest = async () => {
+        setBusy('test');
+        try { const { data } = await api.post('/admin/settings/payments/test'); setTest(data); }
+        catch (err) { setTest({ ok: false, message: errorMessage(err) }); } finally { setBusy(''); }
+    };
+
+    const setDemo = async (v) => {
+        try { const { data } = await api.put('/admin/settings/payments', { allow_demo: v }); setS(data); refreshAppConfig(); }
+        catch (err) { toast.error(errorMessage(err)); }
+    };
+
+    const clearKeys = async () => {
+        try { const { data } = await api.put('/admin/settings/payments', { clear_keys: true }); setS(data); setForm({ ...form, key_id: '' }); refreshAppConfig(); toast.success('Razorpay keys removed'); }
+        catch (err) { toast.error(errorMessage(err)); }
+    };
+
+    if (!s) return <Card><CardContent className="py-10 text-center text-stone-500">Loading…</CardContent></Card>;
+    const [modeLabel, modeClass] = MODE[s.mode] || MODE.disabled;
+
+    return (
+        <Card data-testid="payment-settings">
+            <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <CardTitle className="flex items-center gap-2"><CreditCard className="h-5 w-5" />Payments (Razorpay)</CardTitle>
+                    <Badge className={modeClass}>{modeLabel}</Badge>
+                </div>
+                <CardDescription>
+                    Get your keys from the Razorpay Dashboard → Account &amp; Settings → API Keys.
+                    Use <b>rzp_test_</b> keys first, then switch to <b>rzp_live_</b> keys after KYC.{' '}
+                    <a className="text-primary inline-flex items-center gap-1" href="https://dashboard.razorpay.com/app/keys" target="_blank" rel="noreferrer">Open Razorpay <ExternalLink className="h-3 w-3" /></a>
+                </CardDescription>
+            </CardHeader>
+            <CardContent>
+                <form onSubmit={save} className="space-y-4">
+                    <div>
+                        <Label htmlFor="rzp-id">Key ID</Label>
+                        <Input id="rzp-id" placeholder="rzp_test_xxxxxxxxxxxx" value={form.key_id} onChange={(e) => setForm({ ...form, key_id: e.target.value })} autoComplete="off" />
+                    </div>
+                    <div>
+                        <Label htmlFor="rzp-secret">Key Secret</Label>
+                        <Input id="rzp-secret" type="password" autoComplete="new-password" placeholder={s.razorpay_key_secret_masked ? `Saved (${s.razorpay_key_secret_masked}). Leave empty to keep it.` : 'Paste the Key Secret'}
+                            value={form.key_secret} onChange={(e) => setForm({ ...form, key_secret: e.target.value })} />
+                        <p className="text-xs text-stone-500 mt-1">Stored encrypted. It is never shown again after saving.</p>
+                    </div>
+                    <div>
+                        <Label htmlFor="rzp-wh">Webhook secret (recommended)</Label>
+                        <Input id="rzp-wh" type="password" autoComplete="new-password" placeholder={s.razorpay_webhook_secret_masked ? `Saved (${s.razorpay_webhook_secret_masked})` : 'Optional'}
+                            value={form.webhook_secret} onChange={(e) => setForm({ ...form, webhook_secret: e.target.value })} />
+                        <div className="text-xs text-stone-500 mt-1 flex flex-wrap items-center gap-1">
+                            In Razorpay → Webhooks, add this URL with events payment.captured and order.paid:
+                            <code className="bg-stone-100 px-1.5 py-0.5 rounded break-all">{s.webhook_url}</code>
+                            <button type="button" aria-label="Copy webhook URL" onClick={() => { navigator.clipboard.writeText(s.webhook_url); toast.success('Copied'); }}><Copy className="h-3.5 w-3.5" /></button>
+                        </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                        <div>
+                            <Label htmlFor="fee">Guest service fee (%)</Label>
+                            <Input id="fee" type="number" step="0.5" min="0" max="50" value={form.fee} onChange={(e) => setForm({ ...form, fee: e.target.value })} />
+                        </div>
+                        <div>
+                            <Label htmlFor="comm">Host commission (%)</Label>
+                            <Input id="comm" type="number" step="0.5" min="0" max="50" value={form.commission} onChange={(e) => setForm({ ...form, commission: e.target.value })} />
+                        </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        <Button type="submit" disabled={busy === 'save'}>{busy === 'save' ? 'Saving…' : 'Save settings'}</Button>
+                        <Button type="button" variant="outline" onClick={runTest} disabled={busy === 'test' || !s.razorpay_key_id}>
+                            {busy === 'test' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Test connection'}
+                        </Button>
+                        {s.razorpay_key_id && <Button type="button" variant="ghost" className="text-red-600" onClick={clearKeys}>Remove keys</Button>}
+                    </div>
+                    {test && (
+                        <p className={`text-sm flex items-center gap-2 ${test.ok ? 'text-green-700' : 'text-red-600'}`} role="status">
+                            {test.ok ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}{test.message}
+                        </p>
+                    )}
+                </form>
+                <div className="mt-6 pt-4 border-t flex items-center justify-between gap-4">
+                    <div>
+                        <p className="font-medium text-sm">Allow demo payments when no keys are saved</p>
+                        <p className="text-xs text-stone-500">For testing only. Turn this off before going live.</p>
+                    </div>
+                    <Switch checked={s.allow_demo} onCheckedChange={setDemo} aria-label="Allow demo payments" />
+                </div>
+            </CardContent>
+        </Card>
+    );
+};
+
+const SystemSettings = () => (
+    <div className="p-4 sm:p-8 space-y-6 max-w-3xl">
+        <div>
+            <h1 className="text-2xl sm:text-3xl font-serif font-bold text-stone-900">System Settings</h1>
+            <p className="text-stone-500 mt-1">Payments, fees and your admin account</p>
+        </div>
+        <PaymentSettings />
+        <h2 className="text-xl font-semibold pt-4">Your admin account</h2>
+        <AccountSettings />
+    </div>
+);
+
+export default SystemSettings;

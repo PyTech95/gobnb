@@ -1,0 +1,62 @@
+{
+  "name": "GoBnB - Property Booking & Management",
+  "short_name": "GoBnB",
+  "description": "The #1 platform for resort and homestay owners to manage properties and bookings",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#e07b39",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "categories": [
+    "travel",
+    "business",
+    "productivity"
+  ],
+  "shortcuts": [
+    {
+      "name": "Host Dashboard",
+      "short_name": "Dashboard",
+      "description": "Access host dashboard",
+      "url": "/host/dashboard",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Add Property",
+      "short_name": "Add",
+      "description": "Add new property",
+      "url": "/host/dashboard",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "prefer_related_applications": false
+}

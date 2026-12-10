@@ -541,6 +541,19 @@ async def get_property(property_id: str, request: Request):
             prop.pop(k, None)
         if not prop.get('is_approved'):
             raise HTTPException(status_code=404, detail="Property not found")
+    # Public host card for the listing page (name, photo, member since; no contact details).
+    try:
+        host = await db.users.find_one({"_id": ObjectId(prop.get('host_id'))}) if prop.get('host_id') else None
+    except Exception:
+        host = None
+    if host:
+        joined = host.get('created_at')
+        prop['host'] = {
+            "name": host.get('name') or 'Host',
+            "avatar_url": host.get('avatar_url'),
+            "joined_year": joined.year if isinstance(joined, datetime) else None,
+            "listings": await db.properties.count_documents({"host_id": prop.get('host_id'), "is_approved": True}),
+        }
     return prop
 
 @api_router.post("/properties", response_model=Property)

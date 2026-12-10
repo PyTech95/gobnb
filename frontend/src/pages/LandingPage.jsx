@@ -1,21 +1,20 @@
-import { isGuestFavourite, isInstantBook } from '../lib/listing';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { 
-    Search, MapPin, Calendar, Users, Star, Heart,
-    ChevronLeft, ChevronRight, Globe, Menu, User,
+    Search, MapPin, Calendar, Users,
+    Globe, Menu, User,
     Home, Building2, TreePine, Waves, Mountain, 
     Tent, Castle, Sailboat, Flame, Sparkles
 } from 'lucide-react';
 import usePropertySearch from '../hooks/usePropertySearch';
-import useWishlist from '../hooks/useWishlist';
 import FiltersDialog from '../components/features/FiltersDialog';
 import NotificationBell from '../components/features/NotificationBell';
 import { SlidersHorizontal } from 'lucide-react';
 import { LOGO_URL } from '../lib/brand';
+import ListingCard from '../components/features/ListingCard';
 import { HomeHero, PopularDestinations, TrustStrip, HostCta } from '../components/home/HomeSections';
 
 
@@ -44,8 +43,6 @@ const LandingPage = () => {
     const [checkInDate, setCheckInDate] = useState('');
     const [checkOutDate, setCheckOutDate] = useState('');
     const [guestCount, setGuestCount] = useState('');
-    const { isSaved, toggle } = useWishlist();
-    const [imageIndexes, setImageIndexes] = useState({});
 
     const handleCategoryChange = (categoryId) => update({ category: categoryId });
 
@@ -55,27 +52,8 @@ const LandingPage = () => {
         setSearchOpen(false);
     };
 
-    const toggleWishlist = (e, propertyId) => toggle(propertyId, e);
     const showHome = !params.location && !params.check_in && !params.guests && activeFilterCount === 0 && selectedCategory === 'all';
     const pickDestination = (place) => { update({ location: place }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
-
-    const nextImage = (e, propertyId, totalImages) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setImageIndexes(prev => ({
-            ...prev,
-            [propertyId]: (prev[propertyId] + 1) % totalImages
-        }));
-    };
-
-    const prevImage = (e, propertyId, totalImages) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setImageIndexes(prev => ({
-            ...prev,
-            [propertyId]: (prev[propertyId] - 1 + totalImages) % totalImages
-        }));
-    };
 
     return (
         <div className="min-h-screen bg-white">
@@ -273,108 +251,9 @@ const LandingPage = () => {
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-6">
-                        {properties.map(property => {
-                            const images = property.images?.length > 0 
-                                ? property.images 
-                                : ['https://images.unsplash.com/photo-1564013799919-ab600027ffc6?w=800'];
-                            const currentIndex = imageIndexes[property.id] || 0;
-                            const isWishlisted = isSaved(property.id);
-                            
-                            return (
-                                <Link 
-                                    to={`/properties/${property.id}`} 
-                                    key={property.id} 
-                                    className="group"
-                                >
-                                    {/* Image Carousel */}
-                                    <div className="relative aspect-square rounded-xl overflow-hidden mb-3">
-                                        <img 
-                                            src={images[currentIndex]}
-                                            alt={property.title}
-                                            className="w-full h-full object-cover"
-                                            onError={(e) => {
-                                                e.target.src = 'https://images.unsplash.com/photo-1564013799919-ab600027ffc6?w=800';
-                                            }}
-                                        />
-                                        
-                                        {/* Wishlist Heart */}
-                                        <button 
-                                            onClick={(e) => toggleWishlist(e, property.id)}
-                                            className="absolute top-3 right-3 z-10"
-                                        >
-                                            <Heart 
-                                                className={`h-6 w-6 drop-shadow-md transition-colors ${
-                                                    isWishlisted 
-                                                        ? 'fill-primary text-primary' 
-                                                        : 'fill-black/50 text-white hover:scale-110'
-                                                }`} 
-                                            />
-                                        </button>
-
-                                        {/* Image Navigation Arrows */}
-                                        {images.length > 1 && (
-                                            <>
-                                                <button 
-                                                    onClick={(e) => prevImage(e, property.id, images.length)}
-                                                    className="absolute left-2 top-1/2 -translate-y-1/2 bg-white rounded-full p-1.5 opacity-0 group-hover:opacity-100 transition-opacity shadow-md hover:scale-105"
-                                                >
-                                                    <ChevronLeft className="h-4 w-4" />
-                                                </button>
-                                                <button 
-                                                    onClick={(e) => nextImage(e, property.id, images.length)}
-                                                    className="absolute right-2 top-1/2 -translate-y-1/2 bg-white rounded-full p-1.5 opacity-0 group-hover:opacity-100 transition-opacity shadow-md hover:scale-105"
-                                                >
-                                                    <ChevronRight className="h-4 w-4" />
-                                                </button>
-                                                
-                                                {/* Image Dots */}
-                                                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-1">
-                                                    {images.slice(0, 5).map((_, idx) => (
-                                                        <div 
-                                                            key={idx}
-                                                            className={`w-1.5 h-1.5 rounded-full transition-all ${
-                                                                idx === currentIndex 
-                                                                    ? 'bg-white w-2' 
-                                                                    : 'bg-white/60'
-                                                            }`}
-                                                        />
-                                                    ))}
-                                                </div>
-                                            </>
-                                        )}
-
-                                        {/* Guest Favorite Badge */}
-                                        {(isGuestFavourite(property) || isInstantBook(property)) && (
-                                            <div className="absolute top-3 left-3 flex gap-1">
-                                                {isGuestFavourite(property) && <span className="bg-white px-2 py-1 rounded-full text-xs font-medium shadow-sm">Guest favourite</span>}
-                                                {isInstantBook(property) && <span className="bg-white px-2 py-1 rounded-full text-xs font-medium shadow-sm" title="Instant Book">⚡ Instant</span>}
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    {/* Property Info - Airbnb Style */}
-                                    <div className="space-y-1">
-                                        <div className="flex items-start justify-between gap-2">
-                                            <h3 className="font-medium text-stone-900 truncate">
-                                                {property.location || property.title}
-                                            </h3>
-                                            <div className="flex items-center gap-1 shrink-0">
-                                                <Star className="h-4 w-4 fill-stone-900" />
-                                                <span className="text-sm">{property.rating_avg ? Number(property.rating_avg).toFixed(1) : 'New'}</span>
-                                            </div>
-                                        </div>
-                                        <p className="text-stone-500 text-sm truncate">{property.title}</p>
-                                        <p className="text-stone-500 text-sm">
-                                            {property.bedrooms} beds · {property.bathrooms} baths
-                                        </p>
-                                        <p className="pt-1">
-                                            <span className="font-semibold">₹{property.price_per_night?.toLocaleString('en-IN')}</span>
-                                            <span className="text-stone-500"> night</span>
-                                        </p>
-                                    </div>
-                                </Link>
-                            );
-                        })}
+                        {properties.map(property => (
+                            <ListingCard key={property.id} property={property} checkIn={params.check_in} checkOut={params.check_out} />
+                        ))}
                     </div>
                 )}
                 {showHome && <HostCta />}

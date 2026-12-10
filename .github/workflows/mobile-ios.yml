@@ -31,8 +31,8 @@ jobs:
         working-directory: frontend
         env:
           CI: "false"
-          REACT_APP_BACKEND_URL: ${{ secrets.REACT_APP_BACKEND_URL }}
-          REACT_APP_PUBLIC_WEB_URL: ${{ secrets.REACT_APP_PUBLIC_WEB_URL }}
+          REACT_APP_BACKEND_URL: ${{ secrets.REACT_APP_BACKEND_URL || 'https://gobnb-api-hm45.onrender.com' }}
+          REACT_APP_PUBLIC_WEB_URL: ${{ secrets.REACT_APP_PUBLIC_WEB_URL || 'https://gobnb-web-hm45.onrender.com' }}
         run: yarn install --frozen-lockfile && yarn build && npx cap sync ios
       - name: App Store Connect key
         run: |

@@ -1953,6 +1953,8 @@ from host_calendar import build_router as _calendar_router, nightly_prices, pric
 app.include_router(_calendar_router(get_current_user, prop_query))
 from demo_listings import build_router as _demo_router, seed_demo_once  # noqa: E402
 app.include_router(_demo_router(get_current_user, lambda: db))
+from growth import router as growth_router  # noqa: E402
+app.include_router(growth_router)
 app.include_router(api_router)
 
 async def _complete_finished_stays_loop():

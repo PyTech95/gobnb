@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { api, errorMessage } from '../../lib/api';
 import { refreshAppConfig } from '../../hooks/useAppConfig';
 import AccountSettings from '../../components/features/AccountSettings';
+import InvoiceSettingsCard from '../../components/growth/InvoiceSettingsCard';
 
 const MODE = {
     live: ['Live payments', 'bg-green-100 text-green-700'],
@@ -395,6 +396,7 @@ const SystemSettings = () => (
         <EmailSettings />
         <AiSettings />
         <DemoListings />
+        <InvoiceSettingsCard />
         <h2 className="text-xl font-semibold pt-4">Your admin account</h2>
         <AccountSettings />
     </div>

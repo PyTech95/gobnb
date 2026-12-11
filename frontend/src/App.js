@@ -29,6 +29,9 @@ import SupportWidget from './components/SupportWidget';
 import ReviewPrompt from './components/ReviewPrompt';
 import { GOOGLE_CLIENT_ID, GOOGLE_ENABLED } from './lib/config';
 import { isNativeApp } from './lib/native';
+import CityPage from './pages/growth/CityPage';
+import ComparePage from './pages/growth/ComparePage';
+import InvoicePage from './pages/growth/InvoicePage';
 
 // Hook to detect mobile
 const useIsMobile = () => {
@@ -150,6 +153,11 @@ function AppRoutes() {
           </ProtectedRoute>
       } />
       
+      {/* City pages (SEO), compare saved places, booking invoice: same on phone and desktop */}
+      <Route path="/stays/:city" element={<CityPage />} />
+      <Route path="/compare" element={<ComparePage />} />
+      <Route path="/invoice/:bookingId" element={<ProtectedRoute allowedRoles={['guest', 'host', 'admin', 'super_admin']}><InvoicePage /></ProtectedRoute>} />
+
       {/* Mobile routes without Layout wrapper */}
       {isMobile ? (
         <Route path="*" element={

@@ -7,7 +7,7 @@
 #                                  (or APP_STORE_CONNECT_KEY_BASE64 = base64 of that file)
 #   APPLE_TEAM_ID / APP_STORE_CONNECT_KEY_ID / APP_STORE_CONNECT_ISSUER_ID are optional:
 #   they default to the PyTech Digital team values below (these IDs are not secret).
-# Signing is automatic (Xcode cloud signing with the API key); the app record com.gobnb.app
+# The archive is built unsigned; export signs it with Apple cloud-managed distribution signing (API key); the app record com.gobnb.app
 # must exist in App Store Connect first.
 name: iOS app
 on:
@@ -52,11 +52,8 @@ jobs:
         run: |
           xcodebuild -project App.xcodeproj -scheme App -configuration Release \
             -archivePath "$RUNNER_TEMP/App.xcarchive" -destination 'generic/platform=iOS' \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath ~/private_keys/AuthKey_${KEY_ID}.p8 \
-            -authenticationKeyID $KEY_ID \
-            -authenticationKeyIssuerID $ISSUER_ID \
             DEVELOPMENT_TEAM=$TEAM_ID CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             MARKETING_VERSION=${{ inputs.version_name }} CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             archive
       - name: Upload to App Store Connect

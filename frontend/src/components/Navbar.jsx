@@ -1,5 +1,6 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { CompactSearch } from './search/SmartSearch';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,6 +17,7 @@ import { LOGO_URL } from '../lib/brand';
 
 const Navbar = () => {
     const { user, logout } = useAuth();
+    const { pathname } = useLocation();
 
     return (
         <nav className="bg-white border-b border-stone-200 sticky top-0 z-50 shadow-sm">
@@ -29,6 +31,11 @@ const Navbar = () => {
                             className="h-14 w-auto object-contain"
                         />
                     </Link>
+
+                    {/* Search from any page (opens the home page with results) */}
+                    {!/^\/(login|register|reset-password|invoice)/.test(pathname) && (
+                        <div className="hidden lg:flex"><CompactSearch /></div>
+                    )}
 
                     {/* Right Side Actions */}
                     <div className="flex items-center gap-6">
@@ -60,7 +67,7 @@ const Navbar = () => {
                                             </Link>
                                         </DropdownMenuItem>
                                         <DropdownMenuItem asChild>
-                                            <Link to="#" className="cursor-pointer">
+                                            <Link to={user.role === 'host' ? '/host/dashboard?tab=settings' : '/dashboard'} className="cursor-pointer">
                                                 <User className="mr-2 h-4 w-4" />
                                                 <span>Profile</span>
                                             </Link>

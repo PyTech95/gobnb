@@ -18,6 +18,7 @@ import { MobileCard, FloatingActionButton } from '../../components/MobileAppLayo
 import HostProperties from '../host/HostProperties';
 import HostDocuments from '../../components/host/HostDocuments';
 import ZeroCommissionCard from '../../components/host/ZeroCommissionCard';
+import ListingHealthCard from '../../components/host/ListingHealthCard';
 import HostCalendarPricing from '../host/HostCalendarPricing';
 import HostBookings from '../host/HostBookings';
 import HostEarnings from '../host/HostEarnings';
@@ -107,6 +108,7 @@ const MobileHostDashboard = () => {
     const renderHomeTab = () => (
         <div className="p-4 space-y-5">
             <ZeroCommissionCard onImport={() => setActiveTab('properties')} onVerify={() => setActiveTab('verification')} />
+            <ListingHealthCard compact onGo={(go) => setActiveTab({ editor: 'properties', calendar: 'calendar', 'ota-sync': 'properties', verification: 'verification', earnings: 'payments' }[go] || 'properties')} />
             {/* Hero: greeting, this month's earnings and quick actions */}
             <div className="relative overflow-hidden rounded-3xl p-5 text-white shadow-lg shadow-orange-900/20"
                 style={{ background: 'linear-gradient(140deg, #9a3412 0%, #e07b39 55%, #f59e0b 100%)' }} data-testid="host-hero">

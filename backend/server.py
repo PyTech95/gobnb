@@ -157,6 +157,8 @@ class PropertyCreate(BaseModel):
     fire_extinguisher: Optional[bool] = False
     first_aid_kit: Optional[bool] = False
     cancellation_policy: Optional[str] = "flexible"
+    # Instant Book: a paid booking is confirmed at once, without waiting for the host
+    instant_book: Optional[bool] = False
     # Arrival guide (shown only to the host and to guests with a confirmed booking)
     arrival_instructions: Optional[str] = None
     wifi_name: Optional[str] = None
@@ -209,6 +211,9 @@ class Property(BaseModel):
     fire_extinguisher: Optional[bool] = False
     first_aid_kit: Optional[bool] = False
     cancellation_policy: Optional[str] = "flexible"
+    instant_book: Optional[bool] = False
+    rating_avg: Optional[float] = None
+    review_count: Optional[int] = 0
     is_approved: bool = False
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     model_config = ConfigDict(populate_by_name=True, arbitrary_types_allowed=True)
@@ -536,6 +541,19 @@ async def get_property(property_id: str, request: Request):
             prop.pop(k, None)
         if not prop.get('is_approved'):
             raise HTTPException(status_code=404, detail="Property not found")
+    # Public host card for the listing page (name, photo, member since; no contact details).
+    try:
+        host = await db.users.find_one({"_id": ObjectId(prop.get('host_id'))}) if prop.get('host_id') else None
+    except Exception:
+        host = None
+    if host:
+        joined = host.get('created_at')
+        prop['host'] = {
+            "name": host.get('name') or 'Host',
+            "avatar_url": host.get('avatar_url'),
+            "joined_year": joined.year if isinstance(joined, datetime) else None,
+            "listings": await db.properties.count_documents({"host_id": prop.get('host_id'), "is_approved": True}),
+        }
     return prop
 
 @api_router.post("/properties", response_model=Property)

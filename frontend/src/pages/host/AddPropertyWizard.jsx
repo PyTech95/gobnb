@@ -14,6 +14,7 @@ import Step6Verification from './propertySteps/Step6Verification';
 import Step7OTASync from './propertySteps/Step7OTASync';
 import SuccessPage from './propertySteps/SuccessPage';
 import { BACKEND_URL } from '../../lib/config';
+import { handleSessionExpired } from '../../lib/api';
 
 const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
     const [currentStep, setCurrentStep] = useState(1);
@@ -142,6 +143,19 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
         { number: 7, title: 'OTA Sync', component: Step7OTASync }
     ];
 
+    // Bring back an unfinished listing (e.g. after the session expired and the host signed in again)
+    useEffect(() => {
+        if (isEditMode) return;
+        try {
+            const draft = JSON.parse(localStorage.getItem('propertyDraft') || 'null');
+            if (draft && (draft.title || (draft.images || []).length)) {
+                setFormData((prev) => ({ ...prev, ...draft }));
+                toast.info('Your saved listing draft was restored');
+            }
+        } catch { /* ignore a broken draft */ }
+        // eslint-disable-next-line
+    }, []);
+
     // Auto-save draft every 30 seconds
     useEffect(() => {
         const timer = setInterval(() => {
@@ -269,8 +283,15 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
                 body: JSON.stringify(propertyData)
             });
 
+            if (response.status === 401) {
+                // Draft is kept in localStorage, so nothing is lost after signing in again.
+                localStorage.setItem('propertyDraft', JSON.stringify(formData));
+                toast.error('Your session has expired. Please log in again; your listing draft is saved.');
+                setTimeout(handleSessionExpired, 1500);
+                return;
+            }
             if (!response.ok) {
-                const error = await response.json();
+                const error = await response.json().catch(() => ({}));
                 throw new Error(error.detail || `Failed to ${isEditMode ? 'update' : 'submit'} property`);
             }
 

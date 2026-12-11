@@ -15,7 +15,7 @@ export const CATEGORY_QUERY = {
   trending: { sort: 'rating' },
 };
 
-export const EMPTY_FILTERS = { min_price: '', max_price: '', bedrooms: '', amenities: [], sort: '' };
+export const EMPTY_FILTERS = { min_price: '', max_price: '', bedrooms: '', amenities: [], sort: '', instant_book: false };
 
 /** Server-side property search with location, dates, guests, category and filters. */
 export default function usePropertySearch() {
@@ -38,6 +38,7 @@ export default function usePropertySearch() {
     if (f.bedrooms) q.bedrooms = f.bedrooms;
     if (f.amenities?.length) q.amenities = f.amenities.join(',');
     if (f.sort) q.sort = f.sort;
+    if (f.instant_book) q.instant_book = true;
     try {
       const { data } = await api.get('/search', { params: q });
       if (n === seq.current) setProperties(data);
@@ -53,7 +54,7 @@ export default function usePropertySearch() {
   const update = useCallback((patch) => setParams((p) => ({ ...p, ...patch })), []);
   const activeFilterCount = (() => {
     const f = params.filters || {};
-    return (f.min_price ? 1 : 0) + (f.max_price ? 1 : 0) + (f.bedrooms ? 1 : 0) + (f.amenities?.length || 0) + (f.sort ? 1 : 0);
+    return (f.min_price ? 1 : 0) + (f.max_price ? 1 : 0) + (f.bedrooms ? 1 : 0) + (f.amenities?.length || 0) + (f.sort ? 1 : 0) + (f.instant_book ? 1 : 0);
   })();
 
   return { properties, loading, error, params, update, retry: () => run(params), activeFilterCount };

@@ -102,18 +102,43 @@ const MobileHostDashboard = () => {
     // Command Center Home Page
     const renderHomeTab = () => (
         <div className="p-4 space-y-5">
-            {/* Header with greeting */}
-            <div className="flex items-center justify-between">
-                <div>
-                    <p className="text-stone-500 text-sm">Good {new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'},</p>
-                    <h1 className="text-2xl font-bold text-stone-900">{user?.name?.split(' ')[0] || 'Host'}</h1>
+            {/* Hero: greeting, this month's earnings and quick actions */}
+            <div className="relative overflow-hidden rounded-3xl p-5 text-white shadow-lg shadow-orange-900/20"
+                style={{ background: 'linear-gradient(140deg, #9a3412 0%, #e07b39 55%, #f59e0b 100%)' }} data-testid="host-hero">
+                <svg className="absolute -right-10 -top-10 h-44 w-44 opacity-15" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="white" /></svg>
+                <div className="relative flex items-center justify-between">
+                    <div>
+                        <p className="text-white/80 text-sm">Good {new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'},</p>
+                        <h1 className="text-2xl font-bold">{user?.name?.split(' ')[0] || 'Host'} 👋</h1>
+                    </div>
+                    <Avatar className="h-12 w-12 border-2 border-white/80 shadow-lg">
+                        <AvatarImage src={user?.avatar_url} />
+                        <AvatarFallback className="bg-white/20 text-white font-bold">{user?.name?.charAt(0) || 'H'}</AvatarFallback>
+                    </Avatar>
                 </div>
-                <Avatar className="h-12 w-12 border-2 border-white shadow-lg">
-                    <AvatarImage src={user?.avatar_url} />
-                    <AvatarFallback className="bg-primary text-white font-bold">
-                        {user?.name?.charAt(0) || 'H'}
-                    </AvatarFallback>
-                </Avatar>
+                <button onClick={() => setActiveTab('payments')} className="relative mt-5 block text-left w-full">
+                    <p className="text-sm text-white/80">This month's earnings</p>
+                    <p className="text-4xl font-bold tracking-tight mt-0.5">₹{stats.monthlyEarnings.toLocaleString('en-IN')}</p>
+                    {stats.changePercent != null && (
+                        <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-xs">
+                            <TrendingUp className="h-3.5 w-3.5" />{stats.changePercent >= 0 ? '+' : ''}{stats.changePercent}% vs last month
+                        </span>
+                    )}
+                </button>
+                <div className="relative mt-5 grid grid-cols-4 gap-2">
+                    {[
+                        { label: 'Listings', icon: Home, tab: 'properties' },
+                        { label: 'Calendar', icon: Calendar, tab: 'calendar' },
+                        { label: 'Inbox', icon: MessageSquare, tab: 'messages' },
+                        { label: 'Payouts', icon: DollarSign, tab: 'payments' },
+                    ].map(({ label, icon: Icon, tab }) => (
+                        <button key={tab} onClick={() => setActiveTab(tab)}
+                            className="flex flex-col items-center gap-1.5 rounded-2xl bg-white/15 py-3 backdrop-blur active:scale-95 transition-transform">
+                            <Icon className="h-5 w-5" />
+                            <span className="text-[11px] font-medium">{label}</span>
+                        </button>
+                    ))}
+                </div>
             </div>
 
             {/* Urgent: Booking Requests */}
@@ -176,7 +201,7 @@ const MobileHostDashboard = () => {
 
             {/* Today's Overview */}
             <div>
-                <h2 className="font-bold text-stone-900 mb-3">Today's Overview</h2>
+                <h2 className="font-bold text-stone-900 mb-3">Today at a glance</h2>
                 <div className="grid grid-cols-2 gap-3">
                     <MobileCard className="p-4">
                         <div className="flex items-center gap-2 mb-2">
@@ -218,28 +243,6 @@ const MobileHostDashboard = () => {
                     </MobileCard>
                 </div>
             </div>
-
-            {/* This Month's Earnings */}
-            <MobileCard className="p-4 bg-gradient-to-br from-green-500 to-green-600">
-                <div className="flex items-center justify-between text-white">
-                    <div>
-                        <p className="text-sm opacity-80">This month's earnings</p>
-                        <p className="text-3xl font-bold mt-1">₹{stats.monthlyEarnings.toLocaleString('en-IN')}</p>
-                        {stats.changePercent != null && (
-                            <div className="flex items-center gap-1 mt-1 text-white/70 text-sm">
-                                <TrendingUp className="h-4 w-4" />
-                                <span>{stats.changePercent >= 0 ? '+' : ''}{stats.changePercent}% from last month</span>
-                            </div>
-                        )}
-                    </div>
-                    <button 
-                        onClick={() => setActiveTab('payments')}
-                        className="p-3 bg-white/20 rounded-full"
-                    >
-                        <ArrowRight className="h-5 w-5" />
-                    </button>
-                </div>
-            </MobileCard>
 
             {/* Pending Actions */}
             {stats.unreadMessages > 0 && (
@@ -331,6 +334,16 @@ const MobileHostDashboard = () => {
                     <ChevronRight className="h-5 w-5 text-stone-400" />
                 </button>
             </MobileCard>
+
+            {/* One app, two modes */}
+            <Button
+                onClick={() => navigate('/dashboard')}
+                variant="outline"
+                className="w-full h-12 mb-3"
+                data-testid="switch-to-travelling"
+            >
+                Switch to travelling
+            </Button>
 
             {/* Logout */}
             <Button 

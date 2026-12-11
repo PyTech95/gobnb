@@ -11,7 +11,7 @@ import {
 import { LOGO_URL } from '../lib/brand';
 
 const HostLandingPage = () => {
-    const { user } = useAuth();
+    const { user, becomeHost } = useAuth();
     const navigate = useNavigate();
     const [expandedFaq, setExpandedFaq] = useState(null);
     const [location, setLocation] = useState('New Delhi');
@@ -19,6 +19,9 @@ const HostLandingPage = () => {
     const handleGetStarted = () => {
         if (user && user.role === 'host') {
             navigate('/host/dashboard');
+        } else if (user && user.role === 'guest') {
+            // Same account, same app: switch this guest to hosting.
+            becomeHost().then(() => navigate('/host/dashboard')).catch(() => navigate('/login?role=host'));
         } else {
             navigate('/login?role=host');
         }

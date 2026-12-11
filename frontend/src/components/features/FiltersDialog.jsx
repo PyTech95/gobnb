@@ -26,6 +26,14 @@ export default function FiltersDialog({ open, onOpenChange, value, onApply }) {
             </div>
           </section>
           <section>
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input type="checkbox" className="h-5 w-5 mt-0.5 accent-[#e07b39]" checked={!!f.instant_book}
+                onChange={(e) => setF({ ...f, instant_book: e.target.checked })} data-testid="filter-instant-book" />
+              <span><span className="font-semibold block">⚡ Instant Book</span>
+                <span className="text-sm text-stone-500">Stays confirmed as soon as you pay, no waiting for the host</span></span>
+            </label>
+          </section>
+          <section>
             <h3 className="font-semibold mb-3">Bedrooms</h3>
             <div className="flex flex-wrap gap-2">
               {['', '1', '2', '3', '4'].map((b) => (

@@ -166,6 +166,10 @@ const AuthPage = () => {
     const [otpEnabled, setOtpEnabled] = useState(false);
     const [useOtp, setUseOtp] = useState(false);
     const checked = useRef(false);
+    useEffect(() => {
+        if (searchParams.get('expired')) toast.info('Your session has expired. Please log in again.');
+        // eslint-disable-next-line
+    }, []);
 
     useEffect(() => {
         api.get('/auth/otp/status').then((r) => { setOtpEnabled(!!r.data.enabled); setUseOtp(!!r.data.enabled); }).catch(() => {});

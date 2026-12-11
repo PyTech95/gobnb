@@ -130,6 +130,7 @@ class PropertyCreate(BaseModel):
     location: str
     property_type: str = "Homestay" # Resort, Homestay, Boutique Homestay, Studio Apartment, Villa
     price_per_night: float
+    weekend_price: Optional[float] = None
     images: List[str] = []
     amenities: List[str] = []
     max_guests: int
@@ -184,6 +185,7 @@ class Property(BaseModel):
     description: str
     location: str
     price_per_night: float
+    weekend_price: Optional[float] = None
     images: List[str] = []
     amenities: List[str] = []
     max_guests: int
@@ -424,6 +426,11 @@ async def register(user_in: UserCreate):
     
     created_user = await db.users.find_one({"_id": new_user.inserted_id})
     created_user['id'] = str(created_user['_id'])
+    try:
+        from mailer import welcome_email
+        asyncio.create_task(welcome_email(dict(created_user)))
+    except Exception as e:
+        logger.error(f"welcome email failed: {e}")
     
     access_token = create_access_token(data={"sub": created_user['email'], "role": created_user['role']})
     
@@ -615,7 +622,8 @@ async def create_booking(booking: BookingCreate, current_user: User = Depends(ge
         
     from features import price_breakdown, get_pay_settings
     ps = await get_pay_settings()
-    booking_dict.update(price_breakdown(prop['price_per_night'], nights, ps.fee_pct, ps.commission_pct))
+    per_night = await nightly_prices(prop, check_in.date(), nights)
+    booking_dict.update(price_breakdown(sum(per_night), 1, ps.fee_pct, ps.commission_pct))
     booking_dict['payment_status'] = "unpaid"
     
     new_booking = await db.bookings.insert_one(booking_dict)
@@ -712,7 +720,12 @@ async def accept_booking(booking_id: str, current_user: User = Depends(get_curre
     from features import notify
     prop = await db.properties.find_one(prop_query(str(booking.get('property_id'))))
     await notify(booking.get('guest_id'), "booking_confirmed", "Booking confirmed!",
-                 f"Your stay at {(prop or {}).get('title', 'the property')} is confirmed.", "/dashboard")
+                 f"Your stay at {(prop or {}).get('title', 'the property')} is confirmed.", "/dashboard", email=False)
+    try:
+        from mailer import booking_status_email
+        await booking_status_email(booking, "confirmed")
+    except Exception as e:
+        logger.error(f"accept email failed: {e}")
     return {"message": "Booking accepted successfully", "status": "confirmed"}
 
 @api_router.post("/bookings/{booking_id}/reject")
@@ -747,7 +760,12 @@ async def reject_booking(booking_id: str, current_user: User = Depends(get_curre
     msg = f"The host could not accept your request for {(prop or {}).get('title', 'the property')}."
     if refund.get('status') == 'processed':
         msg += f" Your full payment of ₹{refund['refund_amount']:,.0f} is being refunded."
-    await notify(booking.get('guest_id'), "booking_declined", "Booking request declined", msg, "/dashboard")
+    await notify(booking.get('guest_id'), "booking_declined", "Booking request declined", msg, "/dashboard", email=False)
+    try:
+        from mailer import booking_status_email
+        await booking_status_email(booking, "declined", msg)
+    except Exception as e:
+        logger.error(f"decline email failed: {e}")
     return {"message": "Booking rejected", "status": "rejected", "refund": refund}
 
 # ==================== CHAT/MESSAGING ENDPOINTS ====================
@@ -897,8 +915,14 @@ async def send_message(data: MessageCreate, current_user: User = Depends(get_cur
     
     from features import notify
     recipient = conv.get('guest_id') if user_id == conv.get('host_id') else conv.get('host_id')
+    # Email at most once per 30 minutes per conversation, so a chat doesn't flood the inbox.
+    mail_key = f"msgmail:{conv.get('id') or conv.get('_id')}:{recipient}"
+    recent = await db.settings.find_one({"_id": mail_key})
+    send_mail_now = not recent or _to_utc(recent.get("at")) < datetime.now(timezone.utc) - timedelta(minutes=30)
+    if send_mail_now:
+        await db.settings.update_one({"_id": mail_key}, {"$set": {"at": datetime.now(timezone.utc)}}, upsert=True)
     await notify(recipient, "message", f"New message from {current_user.name}", data.content[:140],
-                 "/host/dashboard" if recipient == conv.get('host_id') else "/dashboard", email=False)
+                 "/host/dashboard?tab=chat" if recipient == conv.get('host_id') else "/dashboard", email=send_mail_now)
     
     # Update conversation's last message
     await db.conversations.update_one(
@@ -1780,39 +1804,37 @@ async def get_blocked_dates(property_id: str, current_user: User = Depends(get_c
     return blocked
 
 @api_router.get("/properties/{property_id}/availability")
-async def get_property_availability(property_id: str):
-    """Get availability for a property (blocked dates from bookings + OTA sync)"""
-    blocked_dates = []
-    
-    # Get confirmed bookings
-    bookings = await db.bookings.find(
-        {"property_id": property_id, "status": {"$in": ["confirmed", "pending"]}},
-        {"_id": 0, "check_in": 1, "check_out": 1, "status": 1}
-    ).to_list(1000)
-    
-    for b in bookings:
-        blocked_dates.append({
-            "start_date": b.get("check_in"),
-            "end_date": b.get("check_out"),
-            "source": "booking",
-            "status": b.get("status")
-        })
-    
-    # Get OTA blocked dates
-    ota_blocked = await db.blocked_dates.find(
-        {"property_id": property_id},
-        {"_id": 0}
-    ).to_list(1000)
-    
-    for b in ota_blocked:
-        blocked_dates.append({
-            "start_date": b.get("start_date"),
-            "end_date": b.get("end_date"),
-            "source": b.get("source", "ota"),
-            "summary": b.get("summary")
-        })
-    
-    return blocked_dates
+async def get_property_availability(property_id: str, days: int = 400):
+    """Nights a guest cannot book (booked, held for payment, blocked by the host or another site).
+    Same rules as the booking check. No guest names or sources are shown."""
+    prop = await db.properties.find_one(prop_query(property_id))
+    if not prop:
+        raise HTTPException(status_code=404, detail="Property not found")
+    pid = str(prop["_id"])
+    hold_from = datetime.now(timezone.utc) - timedelta(minutes=30)
+    ranges = []
+    async for b in db.bookings.find({"property_id": pid, "status": {"$in": ["pending", "confirmed"]}}):
+        if b.get("payment_status") == "unpaid" and b.get("status") == "pending":
+            created = _to_utc(b.get("created_at"))
+            if not (created and created > hold_from):
+                continue
+        ranges.append((b.get("check_in"), b.get("check_out")))
+    async for b in db.blocked_dates.find({"property_id": {"$in": [pid, property_id]}}):
+        ranges.append((b.get("start_date"), b.get("end_date")))
+    today = datetime.now(timezone.utc).date()
+    last = today + timedelta(days=max(30, min(days, 730)))
+    nights = set()
+    for start, end in ranges:
+        start, end = _to_utc(start), _to_utc(end)
+        if not (start and end):
+            continue
+        d = max(start.date(), today)
+        while d < end.date() and d <= last:
+            nights.add(d.isoformat())
+            d += timedelta(days=1)
+    custom = await price_overrides(prop, today, last)
+    return {"unavailable": sorted(nights), "today": today.isoformat(), "prices": custom,
+            "weekend_price": prop.get("weekend_price") or None, "price": prop.get("price_per_night")}
 
 # --- WebSocket Chat Endpoint ---
 @app.websocket("/ws/chat/{token}")
@@ -1925,6 +1947,10 @@ from host_tools import router as host_tools_router, start_host_jobs  # noqa: E40
 app.include_router(host_tools_router)
 from engagement import router as engagement_router, start_engagement_jobs  # noqa: E402
 app.include_router(engagement_router)
+from mailer import router as mailer_router  # noqa: E402
+app.include_router(mailer_router)
+from host_calendar import build_router as _calendar_router, nightly_prices, price_overrides  # noqa: E402
+app.include_router(_calendar_router(get_current_user, prop_query))
 from demo_listings import build_router as _demo_router, seed_demo_once  # noqa: E402
 app.include_router(_demo_router(get_current_user, lambda: db))
 from growth import router as growth_router  # noqa: E402

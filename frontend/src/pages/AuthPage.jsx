@@ -25,6 +25,7 @@ const OtpForm = ({ role, onDone }) => {
     const [email, setEmail] = useState('');
     const [busy, setBusy] = useState(false);
     const [wait, setWait] = useState(0);
+    const [demoCode, setDemoCode] = useState('');
 
     useEffect(() => {
         if (wait <= 0) return undefined;
@@ -36,8 +37,9 @@ const OtpForm = ({ role, onDone }) => {
         e?.preventDefault();
         setBusy(true);
         try {
-            await api.post('/auth/otp/send', { phone });
-            toast.success('Code sent by SMS');
+            const { data } = await api.post('/auth/otp/send', { phone });
+            setDemoCode(data.demo_code || '');
+            toast.success(data.demo_code ? 'Demo code ready' : 'Code sent by SMS');
             setStep('code'); setWait(30);
         } catch (err) { toast.error(errorMessage(err, 'Could not send the code')); }
         finally { setBusy(false); }
@@ -71,7 +73,13 @@ const OtpForm = ({ role, onDone }) => {
     );
     return (
         <form onSubmit={verify} className="space-y-4">
-            <p className="text-sm text-stone-600">Code sent to +91 {phone.replace(/\D/g, '').slice(-10)}. <button type="button" className="text-primary font-medium" onClick={() => { setStep('phone'); setOtp(''); }}>Change</button></p>
+            <p className="text-sm text-stone-600">{demoCode ? 'Code for' : 'Code sent to'} +91 {phone.replace(/\D/g, '').slice(-10)}. <button type="button" className="text-primary font-medium" onClick={() => { setStep('phone'); setOtp(''); }}>Change</button></p>
+            {demoCode && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 flex items-center justify-between gap-3" data-testid="otp-demo">
+                    <span>Demo mode (no SMS yet). Your code: <b className="tracking-[0.25em] text-base">{demoCode}</b></span>
+                    <button type="button" className="font-semibold text-primary shrink-0" onClick={() => setOtp(demoCode)}>Fill</button>
+                </div>
+            )}
             <div><Label htmlFor="otp-code">6-digit code</Label>
                 <Input id="otp-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} className="h-12 text-base tracking-[0.4em] text-center"
                     value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} required disabled={step === 'details'} data-testid="otp-code" /></div>

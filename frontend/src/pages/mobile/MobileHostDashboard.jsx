@@ -18,7 +18,7 @@ import { MobileCard, FloatingActionButton } from '../../components/MobileAppLayo
 import HostProperties from '../host/HostProperties';
 import HostDocuments from '../../components/host/HostDocuments';
 import ZeroCommissionCard from '../../components/host/ZeroCommissionCard';
-import HostCalendar from '../host/HostCalendar';
+import HostCalendarPricing from '../host/HostCalendarPricing';
 import HostBookings from '../host/HostBookings';
 import HostEarnings from '../host/HostEarnings';
 import HostSettings from '../host/HostSettings';
@@ -377,7 +377,7 @@ const MobileHostDashboard = () => {
             case 'bookings':
                 return <HostBookings />;
             case 'calendar':
-                return <HostCalendar />;
+                return <HostCalendarPricing aboveTabBar />;
             case 'payments':
                 return <HostEarnings />;
             case 'properties':

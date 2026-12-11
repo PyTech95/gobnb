@@ -44,7 +44,7 @@ const NewHostDashboard = () => {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
     const initialParams = new URLSearchParams(window.location.search);
-    const [activeModule, setActiveModule] = useState(initialParams.get('list') ? 'properties' : initialParams.get('tab') || 'home');
+    const [activeModule, setActiveModule] = useState(initialParams.get('list') ? 'properties' : ({ messages: 'chat', bookings: 'reservations' }[initialParams.get('tab')] || initialParams.get('tab') || 'home'));
     const [autoOpenWizard] = useState(!!initialParams.get('list'));
     const [unreadMessages, setUnreadMessages] = useState(0);
     const [pendingReservations, setPendingReservations] = useState(0);

@@ -1925,6 +1925,8 @@ from host_tools import router as host_tools_router, start_host_jobs  # noqa: E40
 app.include_router(host_tools_router)
 from engagement import router as engagement_router, start_engagement_jobs  # noqa: E402
 app.include_router(engagement_router)
+from demo_listings import build_router as _demo_router, seed_demo_once  # noqa: E402
+app.include_router(_demo_router(get_current_user, lambda: db))
 app.include_router(api_router)
 
 async def _complete_finished_stays_loop():
@@ -1952,6 +1954,11 @@ async def start_background_jobs():
             await db.settings.update_one({"_id": "payments"}, {"$set": {"host_commission_percent": 0, "zero_commission_applied": True}}, upsert=True)
     except Exception as e:
         logger.warning(f"commission migration: {e}")
+    # Sample listings so a new site is not empty (removable in Admin > System Settings).
+    try:
+        await seed_demo_once(db)
+    except Exception as e:
+        logger.warning(f"demo listings: {e}")
 
 @app.on_event("startup")
 async def create_indexes():

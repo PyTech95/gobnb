@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
-import { CreditCard, ExternalLink, Copy, CheckCircle2, XCircle, Loader2, MessageSquare, Sparkles } from 'lucide-react';
+import { CreditCard, ExternalLink, Copy, CheckCircle2, XCircle, Loader2, MessageSquare, Sparkles, Images } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, errorMessage } from '../../lib/api';
 import { refreshAppConfig } from '../../hooks/useAppConfig';
@@ -203,6 +203,44 @@ const SmsSettings = () => {
 };
 
 // Claude AI key: document verification, listing import clean-up, support assistant.
+const DemoListings = () => {
+    const [s, setS] = useState(null);
+    const [busy, setBusy] = useState('');
+    const load = () => api.get('/admin/demo-listings').then(({ data }) => setS(data)).catch(() => {});
+    useEffect(() => { load(); }, []);
+    const run = async (kind) => {
+        setBusy(kind);
+        try {
+            if (kind === 'add') { const { data } = await api.post('/admin/demo-listings'); toast.success(`${data.added} sample listings added`); }
+            else { const { data } = await api.delete('/admin/demo-listings'); toast.success(`${data.removed} sample listings removed`); }
+            load();
+        } catch (err) { toast.error(errorMessage(err)); } finally { setBusy(''); }
+    };
+    if (!s) return null;
+    return (
+        <Card data-testid="demo-listings">
+            <CardHeader>
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <CardTitle className="flex items-center gap-2"><Images className="h-5 w-5" />Sample listings</CardTitle>
+                    <Badge className={s.count ? 'bg-amber-100 text-amber-800' : 'bg-stone-100 text-stone-600'}>{s.count ? `${s.count} on the site` : 'None'}</Badge>
+                </div>
+                <CardDescription>
+                    Demo stays (Jaipur, Udaipur, Goa, Manali, Kerala and more) from the "GoBnB Stays" account, so the site doesn't look empty.
+                    Remove them once real hosts have listed. Guests can book them, so remove them before taking real payments.
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="flex gap-3 flex-wrap">
+                <Button variant="outline" disabled={!!busy || s.count >= s.available} onClick={() => run('add')}>
+                    {busy === 'add' && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}Add sample listings
+                </Button>
+                <Button variant="outline" className="text-red-600 border-red-200 hover:bg-red-50" disabled={!!busy || !s.count} onClick={() => run('remove')}>
+                    {busy === 'remove' && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}Remove all sample listings
+                </Button>
+            </CardContent>
+        </Card>
+    );
+};
+
 const AiSettings = () => {
     const [s, setS] = useState(null);
     const [key, setKey] = useState('');
@@ -263,6 +301,7 @@ const SystemSettings = () => (
         <PaymentSettings />
         <SmsSettings />
         <AiSettings />
+        <DemoListings />
         <h2 className="text-xl font-semibold pt-4">Your admin account</h2>
         <AccountSettings />
     </div>

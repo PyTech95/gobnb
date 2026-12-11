@@ -49,16 +49,17 @@ export function HostStrip() {
     );
 }
 
-// Popular Indian destinations. Tiles are drawn with gradients + icons (no outside images to load).
+// Popular Indian destinations. Free-licence Unsplash photos; if a photo can't load, the gradient + icon tile shows instead.
+const destPhoto = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=500&h=600&q=70`;
 export const DESTINATIONS = [
-    { name: 'Goa', tag: 'Beaches & villas', icon: Waves, from: '#0ea5e9', to: '#22d3ee' },
-    { name: 'Manali', tag: 'Snow & mountains', icon: Mountain, from: '#6366f1', to: '#a5b4fc' },
-    { name: 'Jaipur', tag: 'Havelis & forts', icon: Castle, from: '#e07b39', to: '#f59e0b' },
-    { name: 'Udaipur', tag: 'City of lakes', icon: Sailboat, from: '#0d9488', to: '#5eead4' },
-    { name: 'Coorg', tag: 'Coffee estates', icon: TreePine, from: '#15803d', to: '#86efac' },
-    { name: 'Rishikesh', tag: 'Camps & yoga', icon: Tent, from: '#b45309', to: '#fcd34d' },
-    { name: 'Mumbai', tag: 'City stays', icon: Building2, from: '#334155', to: '#94a3b8' },
-    { name: 'Kerala', tag: 'Backwaters', icon: Sun, from: '#059669', to: '#fde047' },
+    { name: 'Goa', photo: 'photo-1512343879784-a960bf40e7f2', tag: 'Beaches & villas', icon: Waves, from: '#0ea5e9', to: '#22d3ee' },
+    { name: 'Manali', photo: 'photo-1712388430474-ace0c16051e2', tag: 'Snow & mountains', icon: Mountain, from: '#6366f1', to: '#a5b4fc' },
+    { name: 'Jaipur', photo: 'photo-1477587458883-47145ed94245', tag: 'Havelis & forts', icon: Castle, from: '#e07b39', to: '#f59e0b' },
+    { name: 'Udaipur', photo: 'photo-1589901164570-f9de6556e1c1', tag: 'City of lakes', icon: Sailboat, from: '#0d9488', to: '#5eead4' },
+    { name: 'Coorg', photo: 'photo-1560357647-62a43d9897bb', tag: 'Coffee estates', icon: TreePine, from: '#15803d', to: '#86efac' },
+    { name: 'Rishikesh', photo: 'photo-1720819029162-8500607ae232', tag: 'Camps & yoga', icon: Tent, from: '#b45309', to: '#fcd34d' },
+    { name: 'Mumbai', photo: 'photo-1569758267239-d08deb78bb1a', tag: 'City stays', icon: Building2, from: '#334155', to: '#94a3b8' },
+    { name: 'Kerala', photo: 'photo-1602216056096-3b40cc0c9944', tag: 'Backwaters', icon: Sun, from: '#059669', to: '#fde047' },
 ];
 
 const TRUST = [
@@ -184,10 +185,12 @@ export function PopularDestinations({ onPick }) {
                         <motion.button key={d.name} onClick={() => onPick(d.name)}
                             initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: n * 0.05 }}
                             whileHover={{ y: -4 }}
-                            className="snap-start shrink-0 w-36 md:w-48 h-44 md:h-56 rounded-2xl relative overflow-hidden text-left text-white shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all"
+                            className="group snap-start shrink-0 w-36 md:w-48 h-44 md:h-56 rounded-2xl relative overflow-hidden text-left text-white shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all"
                             style={{ background: `linear-gradient(160deg, ${d.from}, ${d.to})` }}>
                             <Icon className="absolute -right-4 -top-2 h-28 w-28 md:h-36 md:w-36 opacity-25" strokeWidth={1.25} />
-                            <span className="absolute bottom-0 left-0 right-0 p-3 md:p-4 bg-gradient-to-t from-black/45 to-transparent">
+                            {d.photo && <img src={destPhoto(d.photo)} alt={d.name} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
+                            <span className="absolute bottom-0 left-0 right-0 p-3 md:p-4 bg-gradient-to-t from-black/70 via-black/25 to-transparent">
                                 <span className="block text-lg md:text-xl font-bold">{d.name}</span>
                                 <span className="block text-xs md:text-sm text-white/90">{d.tag}</span>
                             </span>

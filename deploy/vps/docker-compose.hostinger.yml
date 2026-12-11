@@ -16,7 +16,7 @@ services:
       retries: 10
 
   api:
-    build: ${GIT_REPO:-https://github.com/PyTech95/gobnb.git}#${GIT_REF:-claude/project-thread-a5av2n}:backend
+    build: ${GIT_REPO:-https://github.com/PyTech95/gobnb.git}#${BUILD_REF:-${GIT_REF:-claude/project-thread-a5av2n}}:backend
     restart: unless-stopped
     depends_on:
       mongo:
@@ -41,7 +41,7 @@ services:
 
   web:
     build:
-      context: ${GIT_REPO:-https://github.com/PyTech95/gobnb.git}#${GIT_REF:-claude/project-thread-a5av2n}
+      context: ${GIT_REPO:-https://github.com/PyTech95/gobnb.git}#${BUILD_REF:-${GIT_REF:-claude/project-thread-a5av2n}}
       dockerfile: deploy/vps/web.Dockerfile
       args:
         DOMAIN: ${DOMAIN:-gobnb.co.in}
@@ -60,7 +60,20 @@ services:
       - caddy-data:/data
       - caddy-config:/config
 
+  # Auto-deploy: rebuilds the app a minute or two after every push to GIT_REF.
+  updater:
+    image: docker:27-cli
+    restart: unless-stopped
+    environment:
+      GIT_REF: ${GIT_REF:-claude/project-thread-a5av2n}
+      DOMAIN: ${DOMAIN:-gobnb.co.in}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - updater-state:/state
+    entrypoint: ["sh", "-c", "wget -qO /tmp/u.sh https://raw.githubusercontent.com/PyTech95/gobnb/${GIT_REF:-claude/project-thread-a5av2n}/deploy/vps/auto-update.sh && exec sh /tmp/u.sh"]
+
 volumes:
+  updater-state:
   mongo-data:
   api-data:
   caddy-data:

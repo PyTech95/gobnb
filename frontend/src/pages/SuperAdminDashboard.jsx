@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { 
     LayoutDashboard, Home, Users, UserCheck, Calendar, 
     Wallet, RefreshCw, MessageSquare, Shield, BarChart3,
-    Bell, Settings, ChevronLeft, ChevronRight, LogOut
+    Bell, Settings, ChevronLeft, ChevronRight, LogOut, Headphones, ShieldCheck, LineChart
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -23,13 +23,17 @@ import SubAdminRoles from './admin/SubAdminRoles';
 import ReportsAnalytics from './admin/ReportsAnalytics';
 import NotificationTemplates from './admin/NotificationTemplates';
 import SystemSettings from './admin/SystemSettings';
+import SupportInbox from './admin/SupportInbox';
+import DocumentReview from './admin/DocumentReview';
+import VisitorAnalytics from './admin/VisitorAnalytics';
 import { LOGO_URL } from '../lib/brand';
 
 const SuperAdminDashboard = () => {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-    const [activeModule, setActiveModule] = useState('dashboard');
+    const [params] = useSearchParams();
+    const [activeModule, setActiveModule] = useState(params.get('tab') || 'dashboard');
 
     if (user?.role !== 'super_admin') {
         navigate('/');
@@ -45,8 +49,11 @@ const SuperAdminDashboard = () => {
         { id: 'payouts', label: 'Payouts & Wallet', icon: Wallet },
         { id: 'refunds', label: 'Refunds', icon: RefreshCw },
         { id: 'ota-sync', label: 'OTA Sync', icon: RefreshCw },
+        { id: 'support', label: 'Support inbox', icon: Headphones },
+        { id: 'verification', label: 'Host verification', icon: ShieldCheck },
         { id: 'chats', label: 'Chats & Disputes', icon: MessageSquare },
         { id: 'sub-admins', label: 'Sub-Admins', icon: Shield },
+        { id: 'visitors', label: 'Visitor analytics', icon: LineChart },
         { id: 'reports', label: 'Reports & Analytics', icon: BarChart3 },
         { id: 'notifications', label: 'Notifications', icon: Bell },
         { id: 'settings', label: 'System Settings', icon: Settings },
@@ -62,6 +69,9 @@ const SuperAdminDashboard = () => {
             case 'payouts': return <PayoutManagement />;
             case 'refunds': return <RefundManagement />;
             case 'ota-sync': return <OTASync />;
+            case 'support': return <SupportInbox />;
+            case 'verification': return <DocumentReview />;
+            case 'visitors': return <VisitorAnalytics />;
             case 'chats': return <ChatDisputes />;
             case 'sub-admins': return <SubAdminRoles />;
             case 'reports': return <ReportsAnalytics />;

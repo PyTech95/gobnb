@@ -15,7 +15,9 @@ import NotificationBell from '../components/features/NotificationBell';
 import { SlidersHorizontal } from 'lucide-react';
 import { LOGO_URL } from '../lib/brand';
 import ListingCard from '../components/features/ListingCard';
-import { HomeHero, PopularDestinations, TrustStrip, HostCta } from '../components/home/HomeSections';
+import { HomeHero, PopularDestinations, TrustStrip, HostCta, HostButton, HostStrip } from '../components/home/HomeSections';
+import { openSupport } from '../components/SupportWidget';
+import { openCookieSettings } from '../components/CookieConsent';
 
 
 // Airbnb-style category icons
@@ -90,12 +92,9 @@ const LandingPage = () => {
 
                         {/* Right Side */}
                         <div className="flex items-center gap-4">
-                            <Link 
-                                to={user ? "/host/dashboard" : "/login?role=host"}
-                                className="hidden lg:block text-sm font-medium hover:bg-stone-100 px-4 py-2 rounded-full transition-colors"
-                            >
-                                GoBnB your home
-                            </Link>
+                            {!(user && ['host', 'super_admin'].includes(user.role)) && <HostButton className="hidden lg:inline-flex" />}
+                            {user && user.role === 'host' && <Link to="/host/dashboard" className="hidden lg:block text-sm font-semibold hover:bg-stone-100 px-4 py-2 rounded-full">Switch to hosting</Link>}
+                            {!user && <Link to="/login" className="hidden md:block text-sm font-semibold hover:bg-stone-100 px-4 py-2 rounded-full" data-testid="header-login">Log in</Link>}
                             {user && <NotificationBell />}
                             <Link 
                                 to={user ? (user.role === 'host' ? '/host/dashboard' : user.role === 'super_admin' ? '/super-admin' : '/dashboard') : '/login'}
@@ -212,6 +211,7 @@ const LandingPage = () => {
                 {showHome && (
                     <>
                         <HomeHero firstName={user?.name?.split(' ')[0]} onSearch={(f) => update(f)} />
+                        <HostStrip />
                         <TrustStrip />
                         <PopularDestinations onPick={pickDestination} />
                         <h2 className="text-xl md:text-2xl font-bold text-stone-900 mb-1">Stays guests love</h2>
@@ -266,41 +266,40 @@ const LandingPage = () => {
                         <div>
                             <h4 className="font-semibold mb-4">Support</h4>
                             <ul className="space-y-3 text-sm text-stone-600">
-                                <li><a href="#" className="hover:underline">Help Centre</a></li>
-                                <li><a href="#" className="hover:underline">Safety information</a></li>
+                                <li><button onClick={() => openSupport()} className="hover:underline">Help Centre & chat</button></li>
+                                <li><Link to="/terms" className="hover:underline">Safety information</Link></li>
                                 <li><Link to="/terms#cancellation" className="hover:underline">Cancellation options</Link></li>
-                                <li><a href="#" className="hover:underline">Report a concern</a></li>
+                                <li><button onClick={() => openSupport({ category: 'general', message: 'I want to report a concern: ' })} className="hover:underline">Report a concern</button></li>
                             </ul>
                         </div>
                         <div>
                             <h4 className="font-semibold mb-4">Hosting</h4>
                             <ul className="space-y-3 text-sm text-stone-600">
-                                <li><Link to="/login?role=host" className="hover:underline">GoBnB your home</Link></li>
-                                <li><a href="#" className="hover:underline">Cover for Hosts</a></li>
-                                <li><a href="#" className="hover:underline">Hosting resources</a></li>
-                                <li><a href="#" className="hover:underline">Community forum</a></li>
+                                <li><Link to="/login?role=host&mode=register" className="hover:underline font-semibold text-emerald-700">Host your property · 0% commission</Link></li>
+                                <li><Link to="/host-your-home" className="hover:underline">How hosting works</Link></li>
+                                <li><Link to="/host-your-home#import" className="hover:underline">Import from Airbnb / MakeMyTrip</Link></li>
+                                <li><button onClick={() => openSupport({ category: 'listing' })} className="hover:underline">Hosting help</button></li>
                             </ul>
                         </div>
                         <div>
                             <h4 className="font-semibold mb-4">GoBnB</h4>
                             <ul className="space-y-3 text-sm text-stone-600">
-                                <li><a href="#" className="hover:underline">Newsroom</a></li>
-                                <li><a href="#" className="hover:underline">New features</a></li>
-                                <li><a href="#" className="hover:underline">Careers</a></li>
-                                <li><a href="#" className="hover:underline">Investors</a></li>
+                                <li><Link to="/privacy" className="hover:underline">Privacy policy</Link></li>
+                                <li><Link to="/terms" className="hover:underline">Terms of service</Link></li>
+                                <li><button onClick={openCookieSettings} className="hover:underline">Cookie settings</button></li>
+                                <li><a href="mailto:support@gobnb.co.in" className="hover:underline">support@gobnb.co.in</a></li>
                             </ul>
                         </div>
                     </div>
                     
                     <div className="border-t border-stone-300 mt-8 pt-8 flex flex-col md:flex-row items-center justify-between gap-4">
                         <div className="flex items-center gap-4 text-sm text-stone-600">
-                            <span>© 2024 GoBnB, Inc.</span>
+                            <span>© {new Date().getFullYear()} GoBnB</span>
                             <span>·</span>
                             <Link to="/privacy" className="hover:underline">Privacy</Link>
                             <span>·</span>
                             <Link to="/terms" className="hover:underline">Terms</Link>
-                            <span>·</span>
-                            <a href="#" className="hover:underline">Sitemap</a>
+
                         </div>
                         <div className="flex items-center gap-4">
                             <button className="flex items-center gap-2 text-sm font-medium">

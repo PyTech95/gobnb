@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
-import { CreditCard, ExternalLink, Copy, CheckCircle2, XCircle, Loader2, MessageSquare } from 'lucide-react';
+import { CreditCard, ExternalLink, Copy, CheckCircle2, XCircle, Loader2, MessageSquare, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, errorMessage } from '../../lib/api';
 import { refreshAppConfig } from '../../hooks/useAppConfig';
@@ -202,14 +202,67 @@ const SmsSettings = () => {
     );
 };
 
+// Claude AI key: document verification, listing import clean-up, support assistant.
+const AiSettings = () => {
+    const [s, setS] = useState(null);
+    const [key, setKey] = useState('');
+    const [busy, setBusy] = useState('');
+    const [test, setTest] = useState(null);
+    useEffect(() => { api.get('/admin/settings/ai').then(({ data }) => setS(data)).catch((e) => toast.error(errorMessage(e))); }, []);
+    const save = async (patch) => {
+        setBusy('save'); setTest(null);
+        try { const { data } = await api.put('/admin/settings/ai', patch); setS(data); setKey(''); toast.success('AI settings saved'); }
+        catch (err) { toast.error(errorMessage(err)); } finally { setBusy(''); }
+    };
+    const runTest = async () => {
+        setBusy('test');
+        try { const { data } = await api.post('/admin/settings/ai/test'); setTest(data); }
+        catch (err) { setTest({ ok: false, message: errorMessage(err) }); } finally { setBusy(''); }
+    };
+    if (!s) return <Card><CardContent className="py-10 text-center text-stone-500">Loading…</CardContent></Card>;
+    return (
+        <Card data-testid="ai-settings">
+            <CardHeader>
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <CardTitle className="flex items-center gap-2"><Sparkles className="h-5 w-5" />AI (Claude)</CardTitle>
+                    <Badge className={s.has_key && s.enabled ? 'bg-green-100 text-green-700' : 'bg-stone-100 text-stone-600'}>{s.has_key && s.enabled ? 'On' : 'Off'}</Badge>
+                </div>
+                <CardDescription>
+                    Powers host document verification, smarter listing import and the "Gia" support assistant. Create a key at console.anthropic.com (API Keys) and paste it here; it is stored encrypted. Without a key, documents go to manual review and support chats go straight to your team.
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (key.trim()) save({ api_key: key.trim() }); }}>
+                    <Input type="password" autoComplete="off" placeholder={s.api_key_masked || (s.from_env ? 'Using key from server environment' : 'sk-ant-…')} value={key} onChange={(e) => setKey(e.target.value)} aria-label="Anthropic API key" />
+                    <Button type="submit" disabled={!key.trim() || busy === 'save'}>{busy === 'save' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}</Button>
+                </form>
+                <div className="flex items-center justify-between border-t pt-4">
+                    <div><div className="font-medium">Use AI</div><div className="text-sm text-stone-500">Document checks and listing import (model {s.model})</div></div>
+                    <Switch checked={s.enabled} onCheckedChange={(v) => save({ enabled: v })} aria-label="Use AI" />
+                </div>
+                <div className="flex items-center justify-between border-t pt-4">
+                    <div><div className="font-medium">AI first reply in support chat</div><div className="text-sm text-stone-500">Answers common questions instantly, hands over to your team when needed</div></div>
+                    <Switch checked={s.support_bot} onCheckedChange={(v) => save({ support_bot: v })} aria-label="AI support assistant" />
+                </div>
+                <div className="flex gap-2 border-t pt-4 items-center">
+                    <Button variant="outline" onClick={runTest} disabled={!s.has_key || busy === 'test'}>{busy === 'test' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Test connection'}</Button>
+                    {s.api_key_masked && <Button variant="ghost" className="text-red-600" onClick={() => save({ clear_key: true })}>Remove key</Button>}
+                </div>
+                {test && <p className={`text-sm flex items-center gap-2 ${test.ok ? 'text-green-700' : 'text-red-600'}`}>{test.ok ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}{test.message}</p>}
+            </CardContent>
+        </Card>
+    );
+};
+
 const SystemSettings = () => (
     <div className="p-4 sm:p-8 space-y-6 max-w-3xl">
         <div>
             <h1 className="text-2xl sm:text-3xl font-serif font-bold text-stone-900">System Settings</h1>
-            <p className="text-stone-500 mt-1">Payments, SMS login, fees and your admin account</p>
+            <p className="text-stone-500 mt-1">Payments, SMS login, AI, fees and your admin account</p>
         </div>
         <PaymentSettings />
         <SmsSettings />
+        <AiSettings />
         <h2 className="text-xl font-semibold pt-4">Your admin account</h2>
         <AccountSettings />
     </div>

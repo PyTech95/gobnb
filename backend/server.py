@@ -1921,6 +1921,10 @@ from features import router as features_router  # noqa: E402
 app.include_router(features_router)
 from otp_login import router as otp_router  # noqa: E402
 app.include_router(otp_router)
+from host_tools import router as host_tools_router, start_host_jobs  # noqa: E402
+app.include_router(host_tools_router)
+from engagement import router as engagement_router, start_engagement_jobs  # noqa: E402
+app.include_router(engagement_router)
 app.include_router(api_router)
 
 async def _complete_finished_stays_loop():
@@ -1939,6 +1943,15 @@ async def _complete_finished_stays_loop():
 @app.on_event("startup")
 async def start_background_jobs():
     asyncio.create_task(_complete_finished_stays_loop())
+    await start_host_jobs()
+    await start_engagement_jobs()
+    # GoBnB promise: 0% host commission. Move an old saved 15% default to 0 once.
+    try:
+        row = await db.settings.find_one({"_id": "payments"}) or {}
+        if not row.get("zero_commission_applied"):
+            await db.settings.update_one({"_id": "payments"}, {"$set": {"host_commission_percent": 0, "zero_commission_applied": True}}, upsert=True)
+    except Exception as e:
+        logger.warning(f"commission migration: {e}")
 
 @app.on_event("startup")
 async def create_indexes():

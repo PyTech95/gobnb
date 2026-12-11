@@ -23,6 +23,10 @@ import InstallPWA from './components/InstallPWA';
 import MobileLanding from './pages/mobile/MobileLanding';
 import MobileHostDashboard from './pages/mobile/MobileHostDashboard';
 import MobileAdminDashboard from './pages/mobile/MobileAdminDashboard';
+import AppWelcome from './pages/mobile/AppWelcome';
+import CookieConsent, { RouteTracker } from './components/CookieConsent';
+import SupportWidget from './components/SupportWidget';
+import ReviewPrompt from './components/ReviewPrompt';
 import { GOOGLE_CLIENT_ID, GOOGLE_ENABLED } from './lib/config';
 import { isNativeApp } from './lib/native';
 
@@ -99,6 +103,16 @@ const Layout = ({ children }) => {
     return <DesktopLayout>{children}</DesktopLayout>;
 };
 
+// Android / iOS app: open on the sign-in screen (Airbnb-style) when nobody is signed in.
+const AppHome = () => {
+    const { user, loading } = useAuth();
+    if (isNativeApp && loading) return <div className="min-h-screen bg-white" />;
+    if (isNativeApp && !loading && !user && !sessionStorage.getItem('gobnb_welcome_done')) {
+        return <Navigate to="/welcome" replace />;
+    }
+    return <MobileLanding />;
+};
+
 // Responsive Landing Page
 const ResponsiveLandingPage = () => {
     const isMobile = useIsMobile();
@@ -141,7 +155,8 @@ function AppRoutes() {
         <Route path="*" element={
           <>
           <Routes>
-            <Route path="/" element={<MobileLanding />} />
+            <Route path="/" element={<AppHome />} />
+            <Route path="/welcome" element={<AppWelcome />} />
             <Route path="/explore" element={<MobileLanding key="explore" />} />
             <Route path="/login" element={<AuthPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -178,6 +193,7 @@ function AppRoutes() {
               <LandingPage />
             </>
           } />
+          <Route path="/welcome" element={<Navigate to="/login" replace />} />
           <Route path="/properties/:id" element={
             <>
               <PropertyDetails />
@@ -232,6 +248,10 @@ function App() {
     <AuthProvider>
       <BrowserRouter>
         <AppRoutes />
+        <RouteTracker />
+        <SupportWidget />
+        <ReviewPrompt />
+        <CookieConsent />
         <Toaster position="top-center" richColors closeButton />
         <InstallPWA />
       </BrowserRouter>

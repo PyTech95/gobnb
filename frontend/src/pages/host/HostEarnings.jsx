@@ -21,7 +21,7 @@ const HostEarnings = () => {
         <div className="p-4 sm:p-8 space-y-6" data-testid="host-earnings">
             <div>
                 <h1 className="text-2xl sm:text-3xl font-serif font-bold text-stone-900">Earnings</h1>
-                <p className="text-stone-500 mt-1">Your payout is the stay price minus the {d.commission_percent}% GoBnB commission.</p>
+                <p className="text-stone-500 mt-1">{Number(d.commission_percent) === 0 ? 'You keep 100% of the stay price: GoBnB charges hosts 0% commission.' : `Your payout is the stay price minus the ${d.commission_percent}% GoBnB commission.`}</p>
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 <Stat label="This month" value={formatINR(d.this_month)}

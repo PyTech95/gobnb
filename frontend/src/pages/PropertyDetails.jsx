@@ -13,10 +13,14 @@ import {
     WashingMachine, Building, Minus, Plus, Check, MessageCircle, ExternalLink, Users,
 } from 'lucide-react';
 import { API, PUBLIC_WEB_URL } from '../lib/config';
+import { placeOf } from '../lib/place';
 import { api, errorMessage, formatINR } from '../lib/api';
 import useAppConfig from '../hooks/useAppConfig';
 import useWishlist from '../hooks/useWishlist';
 import PaymentDialog from '../components/features/PaymentDialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { fetchPendingReviews } from '../components/ReviewPrompt';
+import { track } from '../lib/analytics';
 import ReviewsSection from '../components/features/ReviewsSection';
 import { LOGO_URL } from '../lib/brand';
 import { isGuestFavourite, isInstantBook, mapsUrl, whatsappShareUrl, CANCELLATION_TEXT, formatTime } from '../lib/listing';
@@ -154,6 +158,7 @@ const PropertyDetails = () => {
             try {
                 const res = await axios.get(`${API}/properties/${id}`);
                 setProperty(res.data);
+                track('property_view', { property_id: id, title: res.data?.title, price: res.data?.price_per_night, location: res.data?.location });
             } catch (error) {
                 console.error(error);
             } finally {
@@ -164,7 +169,8 @@ const PropertyDetails = () => {
         window.scrollTo(0, 0);
     }, [id]);
 
-    const handleReserve = async () => {
+    const [reviewGate, setReviewGate] = useState(null);
+    const handleReserve = async (skipGate = false) => {
         const token = localStorage.getItem('token');
         if (!user && !token) {
             navigate(`/login?redirect=/properties/${id}`);
@@ -174,6 +180,12 @@ const PropertyDetails = () => {
             toast.error('Please select check-in and check-out dates');
             return;
         }
+        // Before the next booking, ask the guest to review their last stay (they can skip).
+        if (skipGate !== true && !sessionStorage.getItem('gobnb_review_gate_skipped')) {
+            const pending = await fetchPendingReviews();
+            if (pending.length) { setBookSheet(false); setReviewGate(pending[0]); return; }
+        }
+        track('booking_start', { property_id: id, nights: Math.round((new Date(checkOut) - new Date(checkIn)) / 86400000), guests });
         setReserving(true);
         try {
             const { data } = await api.post('/bookings', {
@@ -383,7 +395,7 @@ const PropertyDetails = () => {
                         {/* Overview + host */}
                         <div className="flex items-center justify-between gap-4 pb-6 border-b border-stone-200">
                             <div>
-                                <h2 className="text-xl md:text-2xl font-semibold">{property.property_type || 'Stay'} in {(property.location || '').split(',')[0]}</h2>
+                                <h2 className="text-xl md:text-2xl font-semibold">{property.property_type || 'Stay'} in {placeOf(property.location)}</h2>
                                 <p className="text-stone-600 mt-1">{property.max_guests} guests · {property.bedrooms} bedroom{property.bedrooms === 1 ? '' : 's'} · {property.bathrooms} bath{property.bathrooms === 1 ? '' : 's'}</p>
                             </div>
                         </div>
@@ -565,8 +577,24 @@ const PropertyDetails = () => {
                 propertyTitle={property.title}
                 image={images[0]}
                 instant={instant}
-                onPaid={() => navigate('/dashboard')}
+                onPaid={() => { track('booking_paid', { property_id: id, amount: payBooking?.total_price }); navigate('/dashboard'); }}
             />
+
+            <Dialog open={!!reviewGate} onOpenChange={(v) => !v && setReviewGate(null)}>
+                <DialogContent className="sm:max-w-md" data-testid="review-gate">
+                    <DialogHeader>
+                        <DialogTitle>Before your next trip…</DialogTitle>
+                        <DialogDescription>How was your stay at <b>{reviewGate?.property_title}</b>? It takes 30 seconds and helps other travellers.</DialogDescription>
+                    </DialogHeader>
+                    {reviewGate?.property_image && <img src={reviewGate.property_image} alt="" className="w-full h-36 object-cover rounded-2xl" />}
+                    <div className="grid grid-cols-2 gap-2">
+                        <Button variant="outline" className="h-11 rounded-xl" data-testid="review-gate-skip"
+                            onClick={() => { sessionStorage.setItem('gobnb_review_gate_skipped', '1'); setReviewGate(null); handleReserve(true); }}>Skip, continue booking</Button>
+                        <Button className="h-11 rounded-xl" data-testid="review-gate-rate"
+                            onClick={() => { const it = reviewGate; setReviewGate(null); window.dispatchEvent(new CustomEvent('gobnb:review', { detail: it })); }}>Rate my stay</Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 };

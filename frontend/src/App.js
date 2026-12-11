@@ -17,7 +17,6 @@ import PropertyDetails from './pages/PropertyDetails';
 import HostLandingPage from './pages/HostLandingPage';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
-import InstallPWA from './components/InstallPWA';
 
 // Mobile Pages
 import MobileLanding from './pages/mobile/MobileLanding';
@@ -261,7 +260,6 @@ function App() {
         <ReviewPrompt />
         <CookieConsent />
         <Toaster position="top-center" richColors closeButton />
-        <InstallPWA />
       </BrowserRouter>
     </AuthProvider>
   );

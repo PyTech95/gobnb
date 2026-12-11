@@ -203,17 +203,10 @@ def _send_email_sync(to: str, subject: str, text: str):
         s.send_message(msg)
 
 
-async def send_email(to: Optional[str], subject: str, text: str):
-    """Send an email when SMTP is configured; otherwise just log it."""
-    if not to:
-        return
-    if not SMTP_HOST:
-        logger.info(f"[email not configured] to={to} subject={subject!r}\n{text}")
-        return
-    try:
-        await asyncio.to_thread(_send_email_sync, to, subject, text)
-    except Exception as e:
-        logger.error(f"Email to {to} failed: {e}")
+async def send_email(to: Optional[str], subject: str, text: str, button: Optional[tuple] = None, kind: str = "general"):
+    """Send an email through the SMTP settings in Admin > System Settings > Email (or env vars)."""
+    from mailer import send_mail
+    await send_mail(to, subject, text, button, kind=kind)
 
 
 async def notify(user_id: str, type_: str, title: str, body: str = "", link: str = "", email: bool = True):
@@ -239,7 +232,7 @@ async def notify(user_id: str, type_: str, title: str, body: str = "", link: str
         user = await db.users.find_one({"_id": oid(user_id)})
         if user and user.get("is_active", True) and not user.get("deleted"):
             url = f"{PUBLIC_WEB_URL}{link}" if link else PUBLIC_WEB_URL
-            await send_email(user.get("email"), f"GoBnB: {title}", f"{body}\n\nOpen GoBnB: {url}")
+            await send_email(user.get("email"), title, body, ("Open GoBnB", url), kind=type_)
 
 
 @router.get("/notifications")
@@ -400,13 +393,26 @@ async def _mark_paid(booking: dict, payment_id: str, order_id: str, method: str)
         await db.bookings.update_one(booking_key(booking), {"$set": {
             "status": "confirmed", "confirmed_at": now_utc().isoformat(), "instant_booked": True}})
         await notify(booking.get("guest_id"), "booking_confirmed", "Booking confirmed!",
-                     f"Your stay at {title} is confirmed (Instant Book).", "/dashboard")
+                     f"Your stay at {title} is confirmed (Instant Book).", "/dashboard", email=False)
         await notify(booking.get("host_id"), "booking_confirmed", "New Instant Book reservation",
-                     f"A guest has paid and booked {title}. The booking is confirmed.", "/host/dashboard")
+                     f"A guest has paid and booked {title}. The booking is confirmed.", "/host/dashboard", email=False)
+        await _paid_emails(booking, True)
         return
     await notify(booking.get("host_id"), "booking_request", "New booking request",
                  f"A guest has paid and requested to stay at {title}. Please accept or decline within 24 hours.",
-                 "/host/dashboard")
+                 "/host/dashboard", email=False)
+    await notify(booking.get("guest_id"), "booking_requested", "Request sent to the host",
+                 f"We received your payment for {title}. The host will reply within 24 hours.", "/dashboard", email=False)
+    await _paid_emails(booking, False)
+
+
+async def _paid_emails(booking: dict, confirmed: bool):
+    try:
+        from mailer import booking_paid_emails
+        fresh = await db.bookings.find_one(booking_key(booking)) or booking
+        await booking_paid_emails(fresh, confirmed)
+    except Exception as e:  # never break a payment because of email
+        logger.error(f"booking emails failed: {e}")
 
 
 @router.post("/payments/verify")

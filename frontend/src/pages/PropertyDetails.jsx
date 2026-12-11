@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { API, PUBLIC_WEB_URL } from '../lib/config';
 import { placeOf } from '../lib/place';
+import StayCalendar from '../components/StayCalendar';
+import { openSupport } from '../components/SupportWidget';
 import { api, errorMessage, formatINR } from '../lib/api';
 import useAppConfig from '../hooks/useAppConfig';
 import useWishlist from '../hooks/useWishlist';
@@ -41,8 +43,10 @@ const amenityIcon = (name) => (AMENITY_ICONS.find(([re]) => re.test(name || ''))
 const today = () => new Date().toISOString().split('T')[0];
 
 /** Dates, guests, price breakdown and Reserve. Desktop: sticky card. Phone: bottom sheet. */
-function BookingPanel({ property, checkIn, setCheckIn, checkOut, setCheckOut, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve }) {
+function BookingPanel({ property, checkIn, setCheckIn, checkOut, setCheckOut, unavailable, nightPrices = {}, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve }) {
     const maxGuests = property.max_guests || 4;
+    const [open, setOpen] = useState(false);
+    const nice = (v) => (v ? new Date(v + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Add date');
     return (
         <div>
             <div className="flex items-baseline gap-1 mb-5">
@@ -58,19 +62,22 @@ function BookingPanel({ property, checkIn, setCheckIn, checkOut, setCheckOut, gu
 
             <div className="border border-stone-300 rounded-2xl mb-4 overflow-hidden">
                 <div className="grid grid-cols-2 border-b border-stone-300">
-                    <label className="p-3 border-r border-stone-300 block">
+                    <button type="button" onClick={() => setOpen(!open)} className="p-3 border-r border-stone-300 text-left" data-testid="book-check-in">
                         <span className="block text-[10px] font-bold uppercase tracking-wide text-stone-700 mb-1">Check-in</span>
-                        <input type="date" value={checkIn} min={today()} data-testid="book-check-in"
-                            onChange={(e) => { setCheckIn(e.target.value); if (checkOut && checkOut <= e.target.value) setCheckOut(''); }}
-                            className="w-full text-sm outline-none bg-transparent" />
-                    </label>
-                    <label className="p-3 block">
+                        <span className={`text-sm ${checkIn ? 'text-stone-900' : 'text-stone-400'}`}>{nice(checkIn)}</span>
+                    </button>
+                    <button type="button" onClick={() => setOpen(!open)} className="p-3 text-left" data-testid="book-check-out">
                         <span className="block text-[10px] font-bold uppercase tracking-wide text-stone-700 mb-1">Check-out</span>
-                        <input type="date" value={checkOut} min={checkIn || today()} data-testid="book-check-out"
-                            onChange={(e) => setCheckOut(e.target.value)}
-                            className="w-full text-sm outline-none bg-transparent" />
-                    </label>
+                        <span className={`text-sm ${checkOut ? 'text-stone-900' : 'text-stone-400'}`}>{nice(checkOut)}</span>
+                    </button>
                 </div>
+                {open && (
+                    <div className="p-3 border-b border-stone-300">
+                        <StayCalendar months={1} checkIn={checkIn} checkOut={checkOut} unavailable={unavailable}
+                            price={property.price_per_night} weekendPrice={property.weekend_price} prices={nightPrices}
+                            onChange={(a, b) => { setCheckIn(a); setCheckOut(b); if (a && b) setOpen(false); }} />
+                    </div>
+                )}
                 <div className="p-3 flex items-center justify-between">
                     <div>
                         <span className="block text-[10px] font-bold uppercase tracking-wide text-stone-700">Guests</span>
@@ -96,7 +103,7 @@ function BookingPanel({ property, checkIn, setCheckIn, checkOut, setCheckOut, gu
 
             {nights > 0 && (
                 <div className="mt-5 pt-5 border-t border-stone-200 space-y-3 text-stone-700" data-testid="price-breakdown">
-                    <div className="flex justify-between"><span>{formatINR(property.price_per_night)} × {nights} night{nights > 1 ? 's' : ''}</span><span>{formatINR(subtotal)}</span></div>
+                    <div className="flex justify-between"><span>{subtotal === property.price_per_night * nights ? `${formatINR(property.price_per_night)} × ${nights} night${nights > 1 ? 's' : ''}` : `${nights} night${nights > 1 ? 's' : ''} (prices vary by date)`}</span><span>{formatINR(subtotal)}</span></div>
                     <div className="flex justify-between"><span>GoBnB service fee ({feePercent}%)</span><span>{formatINR(serviceFee)}</span></div>
                     <div className="flex justify-between font-bold text-stone-900 pt-3 border-t border-stone-200"><span>Total (INR)</span><span>{formatINR(total)}</span></div>
                 </div>
@@ -152,6 +159,15 @@ const PropertyDetails = () => {
     const appConfig = useAppConfig();
     const [payBooking, setPayBooking] = useState(null);
     const [reserving, setReserving] = useState(false);
+    const [unavailable, setUnavailable] = useState(new Set());
+    const [nightPrices, setNightPrices] = useState({});
+    const loadAvailability = React.useCallback(() => {
+        axios.get(`${API}/properties/${id}/availability`).then((r) => {
+            setUnavailable(new Set(r.data.unavailable || []));
+            setNightPrices(r.data.prices || {});
+        }).catch(() => {});
+    }, [id]);
+    useEffect(() => { loadAvailability(); }, [loadAvailability]);
 
     useEffect(() => {
         const fetchDetails = async () => {
@@ -197,6 +213,7 @@ const PropertyDetails = () => {
             setBookSheet(false);
             setPayBooking(data);
         } catch (error) {
+            if (error.response?.status === 409) loadAvailability();
             if (error.response?.status === 401) {
                 navigate(`/login?redirect=/properties/${id}`);
             } else {
@@ -221,7 +238,17 @@ const PropertyDetails = () => {
 
     const nights = checkIn && checkOut ? Math.max(0, Math.round((new Date(checkOut) - new Date(checkIn)) / 86400000)) : 0;
     const basePrice = property?.price_per_night || 0;
-    const subtotal = basePrice * nights;
+    // Same nightly prices the server charges: host's price for a date, else weekend price (Fri/Sat), else base
+    const nightList = [];
+    if (nights > 0) {
+        for (let i = 0; i < nights; i++) {
+            const d = new Date(`${checkIn}T00:00:00`); d.setDate(d.getDate() + i);
+            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            const wk = property?.weekend_price && (d.getDay() === 5 || d.getDay() === 6) ? property.weekend_price : null;
+            nightList.push(nightPrices[key] ?? wk ?? basePrice);
+        }
+    }
+    const subtotal = nightList.reduce((a, b) => a + b, 0);
     const feePercent = appConfig?.guest_service_fee_percent ?? 12;
     const serviceFee = Math.round(subtotal * feePercent / 100);
     const total = subtotal + serviceFee;
@@ -304,7 +331,7 @@ const PropertyDetails = () => {
         );
     }
 
-    const panelProps = { property, checkIn, setCheckIn, checkOut, setCheckOut, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve: handleReserve };
+    const panelProps = { property, checkIn, setCheckIn, checkOut, setCheckOut, unavailable, nightPrices, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve: handleReserve };
     const shownAmenities = showAllAmenities ? amenities : amenities.slice(0, 8);
 
     return (
@@ -427,6 +454,10 @@ const PropertyDetails = () => {
                                     {[host.joined_year && `Hosting since ${host.joined_year}`, host.listings > 1 && `${host.listings} stays on GoBnB`].filter(Boolean).join(' · ') || 'Verified GoBnB host'}
                                 </p>
                             </div>
+                            <Button variant="outline" size="sm" className="ml-auto rounded-full" data-testid="ask-question"
+                                onClick={() => openSupport({ category: 'booking', message: `Question about "${property.title}": ` })}>
+                                <MessageCircle className="h-4 w-4 mr-1.5" />Ask a question
+                            </Button>
                         </div>
 
                         {/* Highlights */}
@@ -472,6 +503,16 @@ const PropertyDetails = () => {
                                 )}
                             </div>
                         )}
+
+                        <div className="py-8 border-b border-stone-200 hidden md:block" data-testid="availability-section">
+                            <h2 className="text-xl font-semibold mb-1">
+                                {checkIn && checkOut ? `${nights} night${nights > 1 ? 's' : ''} in ${placeOf(property.location)}` : 'Choose your dates'}
+                            </h2>
+                            <p className="text-sm text-stone-500 mb-5">Crossed-out dates are already booked. Prices shown are per night.</p>
+                            <StayCalendar months={2} checkIn={checkIn} checkOut={checkOut} unavailable={unavailable}
+                                price={property.price_per_night} weekendPrice={property.weekend_price} prices={nightPrices}
+                                onChange={(a, b) => { setCheckIn(a); setCheckOut(b); }} />
+                        </div>
 
                         <ReviewsSection propertyId={id} />
 

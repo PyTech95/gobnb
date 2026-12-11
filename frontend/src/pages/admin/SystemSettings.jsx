@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
-import { CreditCard, ExternalLink, Copy, CheckCircle2, XCircle, Loader2, MessageSquare, Sparkles, Images } from 'lucide-react';
+import { CreditCard, ExternalLink, Copy, CheckCircle2, XCircle, Loader2, MessageSquare, Sparkles, Images, Mail } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, errorMessage } from '../../lib/api';
 import { refreshAppConfig } from '../../hooks/useAppConfig';
@@ -170,7 +170,7 @@ const SmsSettings = () => {
             <CardHeader>
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                     <CardTitle className="flex items-center gap-2"><MessageSquare className="h-5 w-5" />Mobile OTP login (MSG91)</CardTitle>
-                    <Badge className={s.ready ? 'bg-green-100 text-green-700' : 'bg-stone-100 text-stone-600'}>{s.ready ? 'On' : 'Off'}</Badge>
+                    <Badge className={s.ready ? 'bg-green-100 text-green-700' : s.demo_active ? 'bg-amber-100 text-amber-800' : 'bg-stone-100 text-stone-600'}>{s.ready ? 'On (SMS)' : s.demo_active ? 'Demo codes' : 'Off'}</Badge>
                 </div>
                 <CardDescription>
                     Guests and hosts can sign in with a 6-digit SMS code. Needs your MSG91 Auth Key and a DLT-approved OTP template
@@ -191,6 +191,11 @@ const SmsSettings = () => {
                         <div className="text-sm text-stone-500">Turn on after the test SMS arrives.</div></div>
                     <Switch checked={s.enabled} onCheckedChange={(v) => save({ enabled: v })} />
                 </div>
+                <div className="flex items-center justify-between border-t pt-4">
+                    <div><div className="font-medium">Demo OTP until SMS is ready</div>
+                        <div className="text-sm text-stone-500">Shows the code on screen instead of sending an SMS (admins can't use it). Turn off at launch.</div></div>
+                    <Switch checked={!!s.demo_otp} onCheckedChange={(v) => save({ demo_otp: v })} aria-label="Demo OTP" />
+                </div>
                 <div className="flex gap-2 border-t pt-4">
                     <Input placeholder="Your mobile number" inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value)} />
                     <Button variant="outline" onClick={runTest} disabled={!phone || busy === 'test'}>{busy === 'test' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Send test SMS'}</Button>
@@ -203,6 +208,93 @@ const SmsSettings = () => {
 };
 
 // Claude AI key: document verification, listing import clean-up, support assistant.
+const PRESETS = [
+    ['Gmail', 'smtp.gmail.com', 587, 'Use an App Password (Google Account > Security > 2-Step Verification > App passwords).'],
+    ['Brevo', 'smtp-relay.brevo.com', 587, 'Brevo > SMTP & API > SMTP: login and SMTP key. Free 300 emails/day.'],
+    ['Zoho Mail', 'smtp.zoho.in', 587, 'Your Zoho mailbox and password (or app password).'],
+    ['Hostinger Mail', 'smtp.hostinger.com', 465, 'Your Hostinger email address and its password.'],
+];
+
+const EmailSettings = () => {
+    const [s, setS] = useState(null);
+    const [f, setF] = useState({ smtp_host: '', smtp_port: 587, smtp_user: '', smtp_password: '', from_email: '', from_name: 'GoBnB' });
+    const [to, setTo] = useState('');
+    const [busy, setBusy] = useState('');
+    const [test, setTest] = useState(null);
+    const [log, setLog] = useState([]);
+    const [hint, setHint] = useState('');
+    const loadLog = () => api.get('/admin/email-log', { params: { limit: 10 } }).then(({ data }) => setLog(data.items || [])).catch(() => {});
+    useEffect(() => {
+        api.get('/admin/settings/email').then(({ data }) => { setS(data); setF({ smtp_host: data.smtp_host || '', smtp_port: data.smtp_port || 587, smtp_user: data.smtp_user || '', smtp_password: '', from_email: data.from_email || '', from_name: data.from_name || 'GoBnB' }); })
+            .catch((e) => toast.error(errorMessage(e)));
+        loadLog();
+    }, []);
+    const save = async (e) => {
+        e?.preventDefault(); setBusy('save'); setTest(null);
+        try { const { data } = await api.put('/admin/settings/email', { ...f, smtp_password: f.smtp_password || null, smtp_port: Number(f.smtp_port) || 587 }); setS(data); setF({ ...f, smtp_password: '' }); toast.success('Email settings saved'); }
+        catch (err) { toast.error(errorMessage(err)); } finally { setBusy(''); }
+    };
+    const runTest = async () => {
+        setBusy('test');
+        try { const { data } = await api.post('/admin/settings/email/test', { to }); setTest(data); loadLog(); }
+        catch (err) { setTest({ ok: false, message: errorMessage(err) }); } finally { setBusy(''); }
+    };
+    if (!s) return null;
+    const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+    return (
+        <Card data-testid="email-settings">
+            <CardHeader>
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <CardTitle className="flex items-center gap-2"><Mail className="h-5 w-5" />Email (SMTP)</CardTitle>
+                    <Badge className={s.ready ? 'bg-green-100 text-green-700' : 'bg-stone-100 text-stone-600'}>{s.ready ? 'On' : 'Not set up'}</Badge>
+                </div>
+                <CardDescription>
+                    Sends welcome emails, booking receipts to guests and hosts, booking accepted/declined, review requests, support replies and password resets.
+                    The password is stored encrypted.
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                <div className="flex flex-wrap gap-2">
+                    {PRESETS.map(([name, host, port, help]) => (
+                        <button key={name} type="button" onClick={() => { setF({ ...f, smtp_host: host, smtp_port: port }); setHint(help); }}
+                            className={`rounded-full border px-3 py-1.5 text-sm ${f.smtp_host === host ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-300 hover:border-stone-500'}`}>{name}</button>
+                    ))}
+                </div>
+                {hint && <p className="text-sm text-stone-600 bg-stone-50 rounded-lg p-3">{hint}</p>}
+                <form className="grid sm:grid-cols-2 gap-4" onSubmit={save}>
+                    <div><Label>SMTP server</Label><Input value={f.smtp_host} onChange={set('smtp_host')} placeholder="smtp.gmail.com" /></div>
+                    <div><Label>Port</Label><Input value={f.smtp_port} onChange={set('smtp_port')} inputMode="numeric" /></div>
+                    <div><Label>Username / email</Label><Input value={f.smtp_user} onChange={set('smtp_user')} autoComplete="off" /></div>
+                    <div><Label>Password / app password</Label><Input type="password" autoComplete="new-password" value={f.smtp_password} onChange={set('smtp_password')} placeholder={s.smtp_password_masked || 'Paste password'} /></div>
+                    <div><Label>Send from (email)</Label><Input value={f.from_email} onChange={set('from_email')} placeholder="bookings@gobnb.co.in" /></div>
+                    <div><Label>Sender name</Label><Input value={f.from_name} onChange={set('from_name')} /></div>
+                    <div className="sm:col-span-2"><Button type="submit" disabled={busy === 'save'}>{busy === 'save' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}</Button></div>
+                </form>
+                <div className="flex gap-2 border-t pt-4">
+                    <Input placeholder="Send a test email to…" type="email" value={to} onChange={(e) => setTo(e.target.value)} />
+                    <Button variant="outline" onClick={runTest} disabled={!to || busy === 'test'}>{busy === 'test' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Send test'}</Button>
+                </div>
+                {test && <p className={`text-sm flex items-center gap-2 ${test.ok ? 'text-green-700' : 'text-red-600'}`}>
+                    {test.ok ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}{test.message}</p>}
+                {log.length > 0 && (
+                    <div className="border-t pt-4">
+                        <p className="text-sm font-semibold mb-2">Recent emails</p>
+                        <ul className="space-y-1.5 text-sm">
+                            {log.map((m) => (
+                                <li key={m.id} className="flex items-center gap-2">
+                                    <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold ${m.status === 'sent' ? 'bg-green-100 text-green-700' : m.status === 'failed' ? 'bg-red-100 text-red-700' : 'bg-stone-100 text-stone-600'}`}>
+                                        {m.status === 'not_configured' ? 'not sent (no SMTP)' : m.status}</span>
+                                    <span className="truncate">{m.subject}</span><span className="text-stone-400 truncate">→ {m.to}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
+            </CardContent>
+        </Card>
+    );
+};
+
 const DemoListings = () => {
     const [s, setS] = useState(null);
     const [busy, setBusy] = useState('');
@@ -300,6 +392,7 @@ const SystemSettings = () => (
         </div>
         <PaymentSettings />
         <SmsSettings />
+        <EmailSettings />
         <AiSettings />
         <DemoListings />
         <h2 className="text-xl font-semibold pt-4">Your admin account</h2>

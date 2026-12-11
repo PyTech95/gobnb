@@ -53,7 +53,17 @@ async def get_sms_settings() -> dict:
         "enabled": bool(row.get("enabled")),
         "authkey": _decrypt(row.get("msg91_authkey", "")),
         "template_id": row.get("msg91_template_id", ""),
+        # Demo OTP: until MSG91 is ready, the code is shown on screen instead of sent by SMS.
+        "demo": row.get("demo_otp", True),
     }
+
+
+def sms_ready(s: dict) -> bool:
+    return bool(s["enabled"] and s["authkey"] and s["template_id"])
+
+
+def demo_mode(s: dict) -> bool:
+    return not sms_ready(s) and bool(s["demo"])
 
 
 async def _send_via_msg91(s: dict, phone: str, code: str) -> None:
@@ -95,7 +105,7 @@ async def find_user_by_phone(phone: str):
 @router.get("/auth/otp/status")
 async def otp_status():
     s = await get_sms_settings()
-    return {"enabled": bool(s["enabled"] and s["authkey"] and s["template_id"])}
+    return {"enabled": sms_ready(s) or demo_mode(s), "demo": demo_mode(s)}
 
 
 class OtpSendIn(BaseModel):
@@ -105,7 +115,8 @@ class OtpSendIn(BaseModel):
 @router.post("/auth/otp/send")
 async def otp_send(data: OtpSendIn):
     s = await get_sms_settings()
-    if not (s["enabled"] and s["authkey"] and s["template_id"]):
+    demo = demo_mode(s)
+    if not (sms_ready(s) or demo):
         raise HTTPException(status_code=503, detail="Mobile OTP sign-in is not available yet")
     phone = normalize_phone(data.phone)
     now = now_utc()
@@ -117,12 +128,18 @@ async def otp_send(data: OtpSendIn):
     if len(sends) >= MAX_SENDS_PER_HOUR:
         raise HTTPException(status_code=429, detail="Too many codes requested. Try again in an hour.")
     code = f"{secrets.randbelow(1_000_000):06d}"
-    await _send_via_msg91(s, phone, code)
+    existing = await find_user_by_phone(phone)
+    if demo and existing and existing.get("role") in ("super_admin", "sub_admin", "admin"):
+        raise HTTPException(status_code=403, detail="Admins sign in with email and password")
+    if not demo:
+        await _send_via_msg91(s, phone, code)
     await db.otp_codes.update_one({"_id": phone}, {"$set": {
         "hash": _hash(phone, code), "expires_at": now + timedelta(minutes=OTP_TTL_MIN),
         "tries": 0, "sent_at": now, "sends": sends + [now]}}, upsert=True)
-    exists = await find_user_by_phone(phone) is not None
-    return {"sent": True, "existing_user": exists, "expires_in": OTP_TTL_MIN * 60}
+    out = {"sent": True, "existing_user": existing is not None, "expires_in": OTP_TTL_MIN * 60}
+    if demo:
+        out["demo_code"] = code  # demo mode only: shown on screen, no SMS is sent
+    return out
 
 
 class OtpVerifyIn(BaseModel):
@@ -164,6 +181,11 @@ async def otp_verify(data: OtpVerifyIn):
             "email": email, "name": name, "role": role, "phone": "+" + phone, "phone_e164": phone,
             "phone_verified": True, "is_active": True, "created_at": now_utc()})
         user = await db.users.find_one({"_id": res.inserted_id})
+        try:
+            from mailer import welcome_email
+            await welcome_email(dict(user))
+        except Exception as e:
+            logger.error(f"welcome email failed: {e}")
     elif not user.get("phone_verified"):
         await db.users.update_one({"_id": user["_id"]}, {"$set": {"phone_verified": True}})
     if user.get("is_active") is False:
@@ -180,13 +202,14 @@ class SmsSettingsIn(BaseModel):
     enabled: Optional[bool] = None
     msg91_authkey: Optional[str] = None       # empty/None = keep the saved one
     msg91_template_id: Optional[str] = None
+    demo_otp: Optional[bool] = None
 
 
 async def _sms_view() -> dict:
     s = await get_sms_settings()
     return {"enabled": s["enabled"], "msg91_authkey_masked": _mask(s["authkey"]),
             "msg91_template_id": s["template_id"],
-            "ready": bool(s["enabled"] and s["authkey"] and s["template_id"])}
+            "ready": sms_ready(s), "demo_otp": bool(s["demo"]), "demo_active": demo_mode(s)}
 
 
 def _need_super(u: User):
@@ -210,6 +233,8 @@ async def admin_save_sms(data: SmsSettingsIn, current_user: User = Depends(get_c
         upd["msg91_authkey"] = _encrypt(data.msg91_authkey.strip())
     if data.msg91_template_id is not None:
         upd["msg91_template_id"] = data.msg91_template_id.strip()
+    if data.demo_otp is not None:
+        upd["demo_otp"] = data.demo_otp
     await db.settings.update_one({"_id": "sms"}, {"$set": upd}, upsert=True)
     return await _sms_view()
 

@@ -179,13 +179,16 @@ def main():
               "demoAccountRequired": True, "demoAccountName": "rahul@gmail.com", "notes": REVIEW_NOTES}
     if args.contact_phone:
         rattrs["contactPhone"] = args.contact_phone
-    if detail:
-        api("PATCH", f"/v1/appStoreReviewDetails/{detail['id']}", {"data": {"type": "appStoreReviewDetails", "id": detail["id"], "attributes": rattrs}})
-        has_pw = bool(detail["attributes"].get("demoAccountPassword"))
-    else:
-        api("POST", "/v1/appStoreReviewDetails", {"data": {"type": "appStoreReviewDetails", "attributes": rattrs,
-            "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": vid}}}}})
-        has_pw = False
+    has_pw = False
+    try:
+        if detail:
+            api("PATCH", f"/v1/appStoreReviewDetails/{detail['id']}", {"data": {"type": "appStoreReviewDetails", "id": detail["id"], "attributes": rattrs}})
+            has_pw = bool(detail["attributes"].get("demoAccountPassword"))
+        else:
+            api("POST", "/v1/appStoreReviewDetails", {"data": {"type": "appStoreReviewDetails", "attributes": rattrs,
+                "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": vid}}}}})
+    except Exception as e:
+        problems.append(f"App Review details not saved via API ({e}); fill them in App Store Connect")
     if not (args.contact_phone or (detail and detail["attributes"].get("contactPhone"))):
         problems.append("review contact phone is empty (enter it in App Store Connect > App Review section)")
     if not has_pw:

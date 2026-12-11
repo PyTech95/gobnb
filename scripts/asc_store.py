@@ -101,6 +101,10 @@ def main():
     app_id = app["id"]
     print("app", app_id, app["attributes"]["name"])
 
+    step("Content rights")
+    api("PATCH", f"/v1/apps/{app_id}", {"data": {"type": "apps", "id": app_id, "attributes": {
+        "contentRightsDeclaration": "USES_THIRD_PARTY_CONTENT"}}}, ok_errors=(409,))
+
     step("App info: category, subtitle, privacy policy")
     infos = api("GET", f"/v1/apps/{app_id}/appInfos")["data"]
     info = next((i for i in infos if i["attributes"].get("appStoreState") not in ("READY_FOR_SALE", "REPLACED_WITH_NEW_INFO")), infos[0])
@@ -231,9 +235,12 @@ def main():
         if problems:
             print("Not submitting because of the problems above.")
             sys.exit(1)
-        sub = api("POST", "/v1/reviewSubmissions", {"data": {"type": "reviewSubmissions", "attributes": {"platform": "IOS"},
+        open_subs = api("GET", f"/v1/reviewSubmissions?filter[app]={app_id}&filter[state]=READY_FOR_REVIEW&filter[platform]=IOS")["data"]
+        sub = open_subs[0] if open_subs else api("POST", "/v1/reviewSubmissions", {"data": {"type": "reviewSubmissions", "attributes": {"platform": "IOS"},
                   "relationships": {"app": {"data": {"type": "apps", "id": app_id}}}}})["data"]
-        api("POST", "/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
+        items = api("GET", f"/v1/reviewSubmissions/{sub['id']}/items")["data"]
+        if not items:
+          api("POST", "/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
             "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sub["id"]}},
             "appStoreVersion": {"data": {"type": "appStoreVersions", "id": vid}}}}})
         api("PATCH", f"/v1/reviewSubmissions/{sub['id']}", {"data": {"type": "reviewSubmissions", "id": sub["id"], "attributes": {"submitted": True}}})

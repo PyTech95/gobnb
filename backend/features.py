@@ -54,7 +54,7 @@ ENV_PAYMENT_DEFAULTS = {
     # Demo mode lets the whole booking flow be tested without real money.
     "allow_demo": os.environ.get("PAYMENTS_DEMO_MODE", "true").lower() != "false",
     "guest_service_fee_percent": float(os.environ.get("GUEST_SERVICE_FEE_PERCENT", "12")),
-    "host_commission_percent": float(os.environ.get("HOST_COMMISSION_PERCENT", "15")),
+    "host_commission_percent": float(os.environ.get("HOST_COMMISSION_PERCENT", "0")),
 }
 UNPAID_HOLD_MINUTES = 30  # an unpaid booking request holds the dates this long
 
@@ -113,7 +113,7 @@ class PaySettings:
         self.webhook_secret = d.get("razorpay_webhook_secret") or ""
         self.allow_demo = bool(d.get("allow_demo", True))
         self.fee_pct = float(d.get("guest_service_fee_percent", 12))
-        self.commission_pct = float(d.get("host_commission_percent", 15))
+        self.commission_pct = float(d.get("host_commission_percent", 0))
 
     @property
     def live(self) -> bool:
@@ -151,7 +151,7 @@ def money(x: float) -> float:
     return round(float(x or 0), 2)
 
 
-def price_breakdown(price_per_night: float, nights: int, fee_pct: float = 12, commission_pct: float = 15) -> dict:
+def price_breakdown(price_per_night: float, nights: int, fee_pct: float = 12, commission_pct: float = 0) -> dict:
     subtotal = money(price_per_night * nights)
     service_fee = money(subtotal * fee_pct / 100)
     host_commission = money(subtotal * commission_pct / 100)

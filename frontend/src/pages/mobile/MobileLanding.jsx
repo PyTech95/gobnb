@@ -13,7 +13,7 @@ import usePropertySearch, { EMPTY_FILTERS } from '../../hooks/usePropertySearch'
 import ListingCard from '../../components/features/ListingCard';
 import FiltersDialog from '../../components/features/FiltersDialog';
 import NotificationBell from '../../components/features/NotificationBell';
-import { HomeHero, PopularDestinations, TrustStrip, HostCta, DESTINATIONS } from '../../components/home/HomeSections';
+import { HomeHero, PopularDestinations, TrustStrip, HostCta, HostStrip, DESTINATIONS } from '../../components/home/HomeSections';
 
 
 // Airbnb-style category icons
@@ -135,6 +135,7 @@ const MobileLanding = () => {
             <main className="px-4 pt-2">
                 {showHome && (
                     <>
+                        <HostStrip />
                         <HomeHero firstName={user?.name?.split(' ')[0]} onOpenSearch={openSearch} />
                         <PopularDestinations onPick={(place) => { update({ location: place }); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
                         <TrustStrip />

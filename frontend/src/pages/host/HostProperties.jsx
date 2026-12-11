@@ -9,10 +9,10 @@ import AddPropertyWizard from './AddPropertyWizard';
 import { API } from '../../lib/config';
 
 
-const HostProperties = ({ isMobile = false }) => {
+const HostProperties = ({ isMobile = false, autoOpen = false }) => {
     const [properties, setProperties] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [showWizard, setShowWizard] = useState(false);
+    const [showWizard, setShowWizard] = useState(autoOpen);
     const [editingProperty, setEditingProperty] = useState(null);
     
     useEffect(() => {

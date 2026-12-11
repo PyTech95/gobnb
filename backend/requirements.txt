@@ -80,3 +80,4 @@ uvicorn==0.25.0
 watchfiles==1.1.1
 websockets==13.1
 Pillow==11.3.0
+anthropic>=2.20.0

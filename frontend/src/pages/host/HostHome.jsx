@@ -1,3 +1,4 @@
+import ZeroCommissionCard from '../../components/host/ZeroCommissionCard';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useAuth } from '../../context/AuthContext';
@@ -203,6 +204,8 @@ const HostHome = ({ onNavigate }) => {
                     </AvatarFallback>
                 </Avatar>
             </div>
+
+            <ZeroCommissionCard onImport={() => onNavigate && onNavigate('properties')} onVerify={() => onNavigate && onNavigate('verification')} />
 
             {/* Guest Updates / Questions */}
             {guestUpdates.length > 0 && (

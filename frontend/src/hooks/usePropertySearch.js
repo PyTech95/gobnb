@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
+import { track } from '../lib/analytics';
 
 // Category chips -> search parameters
 export const CATEGORY_QUERY = {
@@ -42,6 +43,9 @@ export default function usePropertySearch() {
     try {
       const { data } = await api.get('/search', { params: q });
       if (n === seq.current) setProperties(data);
+      if (p.location || p.check_in || p.guests || (p.category && p.category !== 'all')) {
+        track('search', { location: p.location || '', check_in: p.check_in || '', check_out: p.check_out || '', guests: p.guests || '', category: p.category, results: data.length });
+      }
     } catch (e) {
       if (n === seq.current) setError('Could not load stays. Pull down or tap retry.');
     } finally {

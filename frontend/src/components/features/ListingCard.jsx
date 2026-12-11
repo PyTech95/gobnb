@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Heart, Star, ChevronLeft, ChevronRight, Zap, Award } from 'lucide-react';
 import useWishlist from '../../hooks/useWishlist';
 import { formatINR } from '../../lib/api';
+import { placeShort } from '../../lib/place';
 import { isGuestFavourite, isInstantBook } from '../../lib/listing';
 
 export const FALLBACK_IMG = '/icons/icon-512.png';
@@ -105,7 +106,7 @@ export default function ListingCard({ property, checkIn, checkOut, onUnsave, siz
 
             <div className="px-0.5">
                 <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-sans font-semibold text-stone-900 truncate">{property.location || property.title}</h3>
+                    <h3 className="font-sans font-semibold text-stone-900 truncate">{placeShort(property.location) || property.title}</h3>
                     <span className="flex items-center gap-1 text-sm shrink-0">
                         <Star className="h-3.5 w-3.5 fill-stone-900" />
                         {rating ? (

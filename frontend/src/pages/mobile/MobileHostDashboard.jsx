@@ -7,7 +7,7 @@ import {
     Home, Calendar, BookOpen, DollarSign, User,
     Plus, Bell, Settings, LogOut, ChevronRight, 
     MessageSquare, Clock, CheckCircle, TrendingUp,
-    Star, MapPin, Users, AlertCircle, ArrowRight
+    Star, MapPin, Users, AlertCircle, ArrowRight, ShieldCheck
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,8 @@ import { MobileCard, FloatingActionButton } from '../../components/MobileAppLayo
 
 // Import sub-components
 import HostProperties from '../host/HostProperties';
+import HostDocuments from '../../components/host/HostDocuments';
+import ZeroCommissionCard from '../../components/host/ZeroCommissionCard';
 import HostCalendar from '../host/HostCalendar';
 import HostBookings from '../host/HostBookings';
 import HostEarnings from '../host/HostEarnings';
@@ -27,7 +29,9 @@ import BookingChat from '../host/BookingChat';
 const MobileHostDashboard = () => {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
-    const [activeTab, setActiveTab] = useState('home');
+    const initialParams = new URLSearchParams(window.location.search);
+    const [activeTab, setActiveTab] = useState(initialParams.get('list') ? 'properties' : initialParams.get('tab') || 'home');
+    const [autoOpenWizard] = useState(!!initialParams.get('list'));
     const [selectedBooking, setSelectedBooking] = useState(null);
     const [stats, setStats] = useState({
         pendingRequests: 0,
@@ -102,6 +106,7 @@ const MobileHostDashboard = () => {
     // Command Center Home Page
     const renderHomeTab = () => (
         <div className="p-4 space-y-5">
+            <ZeroCommissionCard onImport={() => setActiveTab('properties')} onVerify={() => setActiveTab('verification')} />
             {/* Hero: greeting, this month's earnings and quick actions */}
             <div className="relative overflow-hidden rounded-3xl p-5 text-white shadow-lg shadow-orange-900/20"
                 style={{ background: 'linear-gradient(140deg, #9a3412 0%, #e07b39 55%, #f59e0b 100%)' }} data-testid="host-hero">
@@ -326,6 +331,14 @@ const MobileHostDashboard = () => {
                     <ChevronRight className="h-5 w-5 text-stone-400" />
                 </button>
                 <button 
+                    onClick={() => setActiveTab('verification')}
+                    className="w-full flex items-center gap-4 p-4 border-b border-stone-100"
+                >
+                    <ShieldCheck className="h-5 w-5 text-stone-500" />
+                    <span className="flex-1 text-left font-medium">Verification (documents)</span>
+                    <ChevronRight className="h-5 w-5 text-stone-400" />
+                </button>
+                <button 
                     onClick={() => setActiveTab('settings')}
                     className="w-full flex items-center gap-4 p-4 border-b border-stone-100"
                 >
@@ -368,7 +381,9 @@ const MobileHostDashboard = () => {
             case 'payments':
                 return <HostEarnings />;
             case 'properties':
-                return <HostProperties isMobile={true} />;
+                return <HostProperties isMobile={true} autoOpen={autoOpenWizard} />;
+            case 'verification':
+                return <div className="p-4"><HostDocuments /></div>;
             case 'messages':
                 return <HostChat />;
             case 'settings':
@@ -403,6 +418,7 @@ const MobileHostDashboard = () => {
             case 'calendar': return 'Calendar';
             case 'payments': return 'Payments';
             case 'properties': return 'Properties';
+            case 'verification': return 'Verification';
             case 'messages': return 'Messages';
             case 'settings': return 'Settings';
             case 'profile': return 'Menu';
@@ -411,7 +427,7 @@ const MobileHostDashboard = () => {
         }
     };
 
-    const showBackButton = ['properties', 'messages', 'settings'].includes(activeTab);
+    const showBackButton = ['properties', 'messages', 'settings', 'verification'].includes(activeTab);
     const hideHeader = activeTab === 'chat';
     const hideNav = activeTab === 'chat';
 
@@ -449,7 +465,7 @@ const MobileHostDashboard = () => {
                         {bottomTabs.map(tab => {
                             const Icon = tab.icon;
                             const isActive = activeTab === tab.id || 
-                                (tab.id === 'profile' && ['properties', 'messages', 'settings'].includes(activeTab));
+                                (tab.id === 'profile' && ['properties', 'messages', 'settings', 'verification'].includes(activeTab));
                             const hasBadge = tab.id === 'home' && stats.pendingRequests > 0;
                             
                             return (

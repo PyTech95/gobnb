@@ -100,12 +100,12 @@ const Step4Pricing = ({ formData, updateFormData }) => {
                         </div>
                     )}
                     <div className="flex justify-between text-xs text-stone-500">
-                        <span>Platform Commission (15%):</span>
-                        <span>₹{(formData.price_per_night * 0.15).toFixed(2)}</span>
+                        <span>GoBnB commission:</span>
+                        <span className="font-semibold text-emerald-700">0% · ₹0</span>
                     </div>
                     <div className="flex justify-between pt-2 border-t">
                         <span className="font-bold">Your Earnings (per night):</span>
-                        <span className="font-bold text-green-600">₹{(formData.price_per_night * 0.85).toFixed(2)}</span>
+                        <span className="font-bold text-green-600">₹{Number(formData.price_per_night || 0).toFixed(2)} (100%)</span>
                     </div>
                 </div>
             </div>

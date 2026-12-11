@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -8,8 +8,9 @@ import Stars from './Stars';
 
 const CATS = [['cleanliness', 'Cleanliness'], ['accuracy', 'Matches the listing'], ['location', 'Location'], ['value', 'Value for money']];
 
-export default function ReviewDialog({ open, onOpenChange, booking, onDone }) {
-  const [rating, setRating] = useState(0);
+export default function ReviewDialog({ open, onOpenChange, booking, onDone, initialRating = 0 }) {
+  const [rating, setRating] = useState(initialRating);
+  useEffect(() => { if (open && initialRating) setRating(initialRating); }, [open, initialRating]);
   const [cats, setCats] = useState({});
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);

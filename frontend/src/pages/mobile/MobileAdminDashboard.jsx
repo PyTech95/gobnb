@@ -7,7 +7,7 @@ import {
     LayoutDashboard, Home, Users, UserCheck, Calendar,
     Wallet, MessageSquare, Shield, BarChart3,
     Settings, LogOut, ChevronRight, User, TrendingUp,
-    Clock, UserPlus
+    Clock, UserPlus, Headphones, ShieldCheck, LineChart
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -23,6 +23,9 @@ import ChatDisputes from '../admin/ChatDisputes';
 import ReportsAnalytics from '../admin/ReportsAnalytics';
 import SystemSettings from '../admin/SystemSettings';
 import SubAdminManagement from '../admin/SubAdminManagement';
+import SupportInbox from '../admin/SupportInbox';
+import DocumentReview from '../admin/DocumentReview';
+import VisitorAnalytics from '../admin/VisitorAnalytics';
 
 const MobileAdminDashboard = () => {
     const { user, logout } = useAuth();
@@ -65,6 +68,9 @@ const MobileAdminDashboard = () => {
         { id: 'guests', icon: Users, label: 'Guests', badge: '' },
         { id: 'bookings', icon: Calendar, label: 'Bookings', badge: badge(st?.pendingBookings), badgeColor: 'bg-blue-500' },
         { id: 'payouts', icon: Wallet, label: 'Payouts', badge: badge(st?.pendingPayoutCount), badgeColor: 'bg-green-500' },
+        { id: 'support', icon: Headphones, label: 'Support inbox', badge: '' },
+        { id: 'verification', icon: ShieldCheck, label: 'Host verification', badge: '' },
+        { id: 'visitors', icon: LineChart, label: 'Visitor analytics', badge: '' },
         { id: 'disputes', icon: MessageSquare, label: 'Disputes', badge: '' },
         { id: 'settings', icon: Settings, label: 'Payments & settings', badge: '' },
     ];
@@ -271,6 +277,12 @@ const MobileAdminDashboard = () => {
                 return <BookingManagement />;
             case 'payouts':
                 return <PayoutManagement />;
+            case 'support':
+                return <SupportInbox />;
+            case 'verification':
+                return <DocumentReview />;
+            case 'visitors':
+                return <VisitorAnalytics />;
             case 'disputes':
                 return <ChatDisputes />;
             case 'reports':
@@ -296,6 +308,9 @@ const MobileAdminDashboard = () => {
             case 'guests': return 'Guest Management';
             case 'bookings': return 'Bookings';
             case 'payouts': return 'Payouts';
+            case 'support': return 'Support inbox';
+            case 'verification': return 'Host verification';
+            case 'visitors': return 'Visitor analytics';
             case 'disputes': return 'Disputes';
             case 'reports': return 'Reports';
             case 'settings': return 'Settings';

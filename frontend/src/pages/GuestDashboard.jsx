@@ -302,7 +302,10 @@ const GuestDashboard = () => {
                 </div>
                 {view === 'saved' && (
                     <div>
-                        <h1 className="text-2xl md:text-3xl font-bold text-stone-900 mb-6">Saved places</h1>
+                        <div className="flex items-center justify-between gap-3 mb-6">
+                            <h1 className="text-2xl md:text-3xl font-bold text-stone-900">Saved places</h1>
+                            {saved?.length > 1 && <Link to="/compare" className="px-4 py-2 rounded-full border border-stone-300 text-sm font-medium hover:border-stone-500" data-testid="compare-saved">Compare</Link>}
+                        </div>
                         {saved === null ? <div className="bg-stone-100 h-40 rounded-xl animate-pulse" /> :
                          saved.length === 0 ? <EmptyState message="Nothing saved yet" icon={Heart} /> : (
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -463,6 +466,9 @@ const GuestDashboard = () => {
                                 </div>
                                 {selectedBooking.payment_status && (
                                     <p className="text-sm text-stone-500 mt-1">Payment: {selectedBooking.payment_status.replace('_', ' ')}{selectedBooking.refund_amount ? ` · refund ${formatINR(selectedBooking.refund_amount)}` : ''}</p>
+                                )}
+                                {selectedBooking.payment_status && selectedBooking.payment_status !== 'unpaid' && (
+                                    <Link to={`/invoice/${selectedBooking.id}`} className="inline-block text-sm font-medium underline mt-2" data-testid="download-invoice">Download invoice</Link>
                                 )}
                             </div>
 

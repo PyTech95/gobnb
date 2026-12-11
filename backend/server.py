@@ -1927,6 +1927,8 @@ from engagement import router as engagement_router, start_engagement_jobs  # noq
 app.include_router(engagement_router)
 from demo_listings import build_router as _demo_router, seed_demo_once  # noqa: E402
 app.include_router(_demo_router(get_current_user, lambda: db))
+from growth import router as growth_router  # noqa: E402
+app.include_router(growth_router)
 app.include_router(api_router)
 
 async def _complete_finished_stays_loop():

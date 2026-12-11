@@ -15,12 +15,12 @@ echo "auto-update: watching $REPO ($REF) every ${INTERVAL}s"
 while true; do
   SHA=$(git ls-remote "$REPO" "refs/heads/$REF" 2>/dev/null | cut -f1)
   LAST=$(cat /state/last_sha 2>/dev/null || true)
-  if [ -n "$SHA" ] && [ -z "$LAST" ]; then
-    echo "$SHA" > /state/last_sha; echo "auto-update: current commit $SHA"
-  elif [ -n "$SHA" ] && [ "$SHA" != "$LAST" ]; then
+  # Deploy when the branch has a new commit, or when the website isn't running yet.
+  RUNNING=$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT" --filter "label=com.docker.compose.service=web")
+  if [ -n "$SHA" ] && { [ "$SHA" != "$LAST" ] || [ -z "$RUNNING" ]; }; then
     echo "auto-update: new commit $SHA, deploying..."
     if wget -qO /state/compose.yml "$RAW/$SHA/$FILE" && \
-       BUILD_REF="$SHA" docker compose -p "$PROJECT" -f /state/compose.yml up -d --build --remove-orphans; then
+       BUILD_REF="$SHA" docker compose -p "$PROJECT" -f /state/compose.yml up -d --build mongo api web; then
       echo "$SHA" > /state/last_sha; echo "auto-update: deployed $SHA"
       docker image prune -f >/dev/null 2>&1 || true
     else

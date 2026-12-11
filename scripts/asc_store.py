@@ -183,7 +183,7 @@ def main():
     try:
         if detail:
             api("PATCH", f"/v1/appStoreReviewDetails/{detail['id']}", {"data": {"type": "appStoreReviewDetails", "id": detail["id"], "attributes": rattrs}})
-            has_pw = bool(detail["attributes"].get("demoAccountPassword"))
+            has_pw = bool(detail["attributes"].get("demoAccountPassword")) or "demoAccountPassword" not in detail["attributes"]
         else:
             api("POST", "/v1/appStoreReviewDetails", {"data": {"type": "appStoreReviewDetails", "attributes": rattrs,
                 "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": vid}}}}})

@@ -41,7 +41,7 @@ SECRET_KEY = os.environ.get("JWT_SECRET") or os.environ.get("SECRET_KEY") or "su
 if SECRET_KEY == "supersecretkey":
     logging.getLogger(__name__).warning("JWT_SECRET is not set; using an insecure default. Set it in production!")
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 # 1 day
+ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 30  # 30 days: keeps app users signed in
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -297,7 +297,7 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     if expires_delta:
         expire = datetime.now(timezone.utc) + expires_delta
     else:
-        expire = datetime.now(timezone.utc) + timedelta(minutes=15)
+        expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode.update({"exp": expire})
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt

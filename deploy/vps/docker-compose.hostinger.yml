@@ -1,0 +1,67 @@
+# GoBnB on one server (Hostinger VPS): website + API + MongoDB, HTTPS by Caddy.
+# Hostinger Docker Manager "Compose from URL" version: builds straight from GitHub
+# (GIT_REF = branch to deploy). Keep in sync with /docker-compose.yml. Change DOMAIN etc. in the environment.
+name: gobnb
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    command: ["--wiredTigerCacheSizeGB", "1"]
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ${GIT_REPO:-https://github.com/PyTech95/gobnb.git}#${GIT_REF:-claude/project-thread-a5av2n}:backend
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      MONGO_URL: mongodb://mongo:27017
+      DB_NAME: gobnb_db
+      PUBLIC_WEB_URL: https://${DOMAIN:-gobnb.co.in}
+      PUBLIC_API_URL: https://${DOMAIN:-gobnb.co.in}
+      CORS_ORIGINS: https://${DOMAIN:-gobnb.co.in},https://www.${DOMAIN:-gobnb.co.in}
+      PAYMENTS_DEMO_MODE: ${PAYMENTS_DEMO_MODE:-true}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@gobnb.co.in}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      JWT_SECRET: ${JWT_SECRET:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+    volumes:
+      - api-data:/data
+
+  web:
+    build:
+      context: ${GIT_REPO:-https://github.com/PyTech95/gobnb.git}#${GIT_REF:-claude/project-thread-a5av2n}
+      dockerfile: deploy/vps/web.Dockerfile
+      args:
+        DOMAIN: ${DOMAIN:-gobnb.co.in}
+        REACT_APP_LOGO_URL: ${REACT_APP_LOGO_URL:-}
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      DOMAIN: ${DOMAIN:-gobnb.co.in}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@gobnb.co.in}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  mongo-data:
+  api-data:
+  caddy-data:
+  caddy-config:

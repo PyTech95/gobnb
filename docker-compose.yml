@@ -1,7 +1,7 @@
 # GoBnB on one server (Hostinger VPS): website + API + MongoDB, HTTPS by Caddy.
-# Hostinger Docker Manager: import this repository; or on the server:
-#   git clone https://github.com/PyTech95/gobnb && cd gobnb && docker compose up -d --build
-# Change DOMAIN etc. in the environment (or a .env file next to this file).
+# On the server from a clone:  docker compose up -d --build
+# Hostinger Docker Manager "Compose from URL": use deploy/vps/docker-compose.hostinger.yml
+# (same file, but it builds straight from GitHub). Change DOMAIN etc. in the environment.
 name: gobnb
 services:
   mongo:

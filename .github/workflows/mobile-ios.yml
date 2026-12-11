@@ -15,10 +15,31 @@ on:
     inputs:
       version_name:
         description: Version shown in the store (e.g. 1.0.0)
-        default: 1.0.0
+        default: 1.0.3
         required: true
+      task:
+        description: build = build and upload to TestFlight; listing = fill App Store listing; submit = listing + send to App Review
+        type: choice
+        options: [build, listing, submit]
+        default: build
 jobs:
+  listing:
+    if: inputs.task == 'listing' || inputs.task == 'submit'
+    runs-on: ubuntu-latest
+    env:
+      KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID || '6FXFKCT55Q' }}
+      ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID || 'c65ab95e-1501-4eb2-8008-46bb490fbd81' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fill App Store listing (scripts/asc_store.py)
+        env:
+          KEY_TEXT: ${{ secrets.APP_STORE_CONNECT_KEY }}
+        run: |
+          mkdir -p ~/private_keys && printf '%s\n' "$KEY_TEXT" > ~/private_keys/key.p8
+          pip install -q pyjwt cryptography requests
+          KEY_FILE=~/private_keys/key.p8 python scripts/asc_store.py --version "${{ inputs.version_name }}" ${{ inputs.task == 'submit' && '--submit' || '' }}
   build:
+    if: inputs.task == 'build' || inputs.task == ''
     runs-on: macos-26
     env:
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID || 'B38XS68W4W' }}

@@ -215,6 +215,10 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
                     toast.error('Address, city, state, and pincode are required');
                     return false;
                 }
+                if (!/^\d{6}$/.test(String(formData.pincode).trim())) {
+                    toast.error('Pincode must be 6 digits');
+                    return false;
+                }
                 // Latitude/longitude are optional - will be added later
                 return true;
             case 'photos':

@@ -2,12 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-    Search, MapPin, Calendar, Users, ShieldCheck, Zap, BadgeIndianRupee, Headphones,
+    Search, ShieldCheck, Zap, BadgeIndianRupee, Headphones,
     Waves, Mountain, Castle, Sailboat, TreePine, Tent, Building2, Sun, ArrowRight, Home,
     Star, BadgePercent, Link2, CalendarSync, Wallet, Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { track } from '../../lib/analytics';
+import { SearchBar } from '../search/SmartSearch';
 
 const ROTATING = ['homestays', 'villas', 'resorts', 'treehouses', 'beach huts'];
 
@@ -69,19 +70,17 @@ const TRUST = [
     { icon: Headphones, title: 'Help when you need it', text: 'Chat with host and support' },
 ];
 
-const today = () => new Date().toISOString().slice(0, 10);
 
 /**
  * Big welcome banner with the search card (MakeMyTrip-style on desktop).
  * On phones pass `onOpenSearch` to open the full-screen search sheet instead of the inline form.
  */
 export function HomeHero({ onSearch, onOpenSearch, firstName }) {
-    const [f, setF] = useState({ location: '', check_in: '', check_out: '', guests: '' });
-    const submit = (e) => { e.preventDefault(); onSearch?.({ ...f, location: f.location.trim() }); };
-
     return (
-        <section className="relative overflow-hidden rounded-3xl text-white mb-8" data-testid="home-hero"
+        <section className="relative z-20 rounded-3xl text-white mb-8" data-testid="home-hero"
             style={{ background: 'linear-gradient(135deg, #9a3412 0%, #ea580c 40%, #f59e0b 100%)' }}>
+            {/* decorations are clipped to the banner; the search dropdowns are not */}
+            <div aria-hidden className="absolute inset-0 overflow-hidden rounded-3xl pointer-events-none">
             {/* animated light blobs */}
             <motion.div aria-hidden className="absolute -top-24 -right-16 h-80 w-80 rounded-full bg-amber-300/40 blur-3xl"
                 animate={{ x: [0, -40, 0], y: [0, 30, 0] }} transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }} />
@@ -90,6 +89,7 @@ export function HomeHero({ onSearch, onOpenSearch, firstName }) {
             <svg className="absolute bottom-0 inset-x-0 w-full h-32 opacity-20 pointer-events-none" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 800 120">
                 <path d="M0 90 L120 30 L210 70 L330 0 L460 60 L560 20 L800 90 L800 120 L0 120 Z" fill="white" />
             </svg>
+            </div>
             {/* floating proof cards (desktop) */}
             <motion.div className="hidden xl:flex absolute right-12 top-12 items-center gap-2 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 px-4 py-3"
                 animate={{ y: [0, -10, 0] }} transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}>
@@ -120,34 +120,16 @@ export function HomeHero({ onSearch, onOpenSearch, firstName }) {
                         </span>
                     </button>
                 ) : (
-                    <form onSubmit={submit} data-testid="hero-search"
-                        className="mt-8 bg-white text-stone-900 rounded-2xl shadow-2xl p-2 grid grid-cols-1 md:grid-cols-[1.4fr_1fr_1fr_0.9fr_auto] gap-1 max-w-5xl">
-                        <label className="px-4 py-3 rounded-xl hover:bg-stone-50">
-                            <span className="flex items-center gap-1 text-xs font-bold text-stone-700"><MapPin className="h-3.5 w-3.5" />Where</span>
-                            <input value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })}
-                                placeholder="Goa, Manali, Jaipur…" className="w-full bg-transparent text-base focus:outline-none placeholder:text-stone-400" />
-                        </label>
-                        <label className="px-4 py-3 rounded-xl hover:bg-stone-50">
-                            <span className="flex items-center gap-1 text-xs font-bold text-stone-700"><Calendar className="h-3.5 w-3.5" />Check in</span>
-                            <input type="date" min={today()} value={f.check_in} onChange={(e) => setF({ ...f, check_in: e.target.value })}
-                                className="w-full bg-transparent text-sm focus:outline-none" />
-                        </label>
-                        <label className="px-4 py-3 rounded-xl hover:bg-stone-50">
-                            <span className="flex items-center gap-1 text-xs font-bold text-stone-700"><Calendar className="h-3.5 w-3.5" />Check out</span>
-                            <input type="date" min={f.check_in || today()} value={f.check_out} onChange={(e) => setF({ ...f, check_out: e.target.value })}
-                                className="w-full bg-transparent text-sm focus:outline-none" />
-                        </label>
-                        <label className="px-4 py-3 rounded-xl hover:bg-stone-50">
-                            <span className="flex items-center gap-1 text-xs font-bold text-stone-700"><Users className="h-3.5 w-3.5" />Guests</span>
-                            <select value={f.guests} onChange={(e) => setF({ ...f, guests: e.target.value })} className="w-full bg-transparent text-sm focus:outline-none">
-                                <option value="">Add guests</option>
-                                {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => <option key={n} value={n}>{n} guest{n > 1 ? 's' : ''}</option>)}
-                            </select>
-                        </label>
-                        <button type="submit" className="m-1 rounded-xl bg-primary hover:bg-primary/90 text-white font-semibold px-8 py-3 flex items-center justify-center gap-2">
-                            <Search className="h-5 w-5" />Search
-                        </button>
-                    </form>
+                    <div className="mt-8 max-w-5xl" data-testid="hero-search">
+                        <SearchBar size="lg" onSearch={(x) => onSearch?.(x)} />
+                        <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+                            <span className="text-white/80">Trending:</span>
+                            {['Goa', 'Manali', 'Jaipur', 'Udaipur', 'Rishikesh', 'Coorg'].map((c) => (
+                                <button key={c} type="button" onClick={() => onSearch?.({ location: c })}
+                                    className="rounded-full bg-white/15 hover:bg-white/25 border border-white/25 px-3 py-1 font-medium backdrop-blur">{c}</button>
+                            ))}
+                        </div>
+                    </div>
                 )}
             </div>
         </section>

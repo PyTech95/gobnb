@@ -19,7 +19,7 @@ export function rangeFree(a, b, unavailable) {
  * - Booked nights are crossed out; you can still check out on the morning a booking starts.
  * - Shows the nightly price under each free date (weekend price on Fri/Sat when set).
  */
-export default function StayCalendar({ checkIn, checkOut, onChange, unavailable = new Set(), price, weekendPrice, prices = {}, months = 2, minNights = 1 }) {
+export default function StayCalendar({ checkIn, checkOut, onChange, unavailable = new Set(), price, weekendPrice, prices = {}, months = 2, minNights = 1, showLegend = true, stackMonths = false }) {
     const today = ymd(new Date());
     const [base, setBase] = useState(() => { const d = checkIn ? parse(checkIn) : new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
     const [hover, setHover] = useState('');
@@ -59,9 +59,9 @@ export default function StayCalendar({ checkIn, checkOut, onChange, unavailable 
                 <button type="button" aria-label="Next month" onClick={() => setBase(new Date(base.getFullYear(), base.getMonth() + 1, 1))}
                     className="h-9 w-9 min-h-0 rounded-full hover:bg-stone-100 flex items-center justify-center"><ChevronRight className="h-5 w-5" /></button>
             </div>
-            <div className={`grid gap-6 ${months > 1 ? 'sm:grid-cols-2' : ''}`}>
+            <div className={`grid gap-6 ${months > 1 && !stackMonths ? 'sm:grid-cols-2' : ''}`}>
                 {monthsData.map((m, mi) => (
-                    <div key={m.label} className={mi > 0 ? 'hidden sm:block' : ''}>
+                    <div key={m.label} className={mi > 0 && !stackMonths ? 'hidden sm:block' : ''}>
                         <p className="text-center font-semibold text-stone-900 mb-2">{m.label}</p>
                         <div className="grid grid-cols-7 text-center text-[11px] font-semibold text-stone-500 mb-1">
                             {WEEK.map((w) => <span key={w}>{w}</span>)}
@@ -102,12 +102,12 @@ export default function StayCalendar({ checkIn, checkOut, onChange, unavailable 
                     </div>
                 ))}
             </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 text-xs text-stone-500">
+            {showLegend && <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 text-xs text-stone-500">
                 <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-stone-900" />Your dates</span>
                 <span className="flex items-center gap-1.5"><span className="line-through text-stone-300 font-semibold">12</span>Booked</span>
                 <span className="flex items-center gap-1.5"><span className="text-stone-400">₹</span>Price per night</span>
                 {(checkIn || checkOut) && <button type="button" onClick={() => onChange('', '')} className="ml-auto underline font-semibold text-stone-800">Clear dates</button>}
-            </div>
+            </div>}
         </div>
     );
 }

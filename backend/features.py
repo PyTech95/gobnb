@@ -784,6 +784,8 @@ async def search_properties(
     instant_book: Optional[bool] = None,  # only listings guests can book without waiting
     skip: int = 0,
     limit: int = 30,
+    response: Response = None,
+    _retry: bool = False,
 ):
     import re as _re
     q: dict = {"is_approved": True}
@@ -792,8 +794,8 @@ async def search_properties(
         rx = {"$regex": "|".join(words), "$options": "i"}
         q["$and"] = [{"$or": [{"title": rx}, {"description": rx}, {"location": rx}, {"amenities": rx}]}]
     if location:
-        import re as _re2
-        loc = _re2.escape(location.strip())
+        from discovery import expand_location
+        loc = "|".join(_re.escape(t) for t in expand_location(location))
         q["$or"] = [{"location": {"$regex": loc, "$options": "i"}}, {"title": {"$regex": loc, "$options": "i"}}]
     if property_type and property_type.lower() != "all":
         q["property_type"] = {"$regex": f"^{property_type}", "$options": "i"}
@@ -833,6 +835,17 @@ async def search_properties(
         out.append(clean(p))
         if len(out) >= limit:
             break
+    if not out and location and not _retry and skip == 0:
+        # Typo or unknown spelling ("Shimal", "Banglore"): search the place the guest most likely meant.
+        from discovery import fuzzy_location
+        place = fuzzy_location(location)
+        if place and place["name"].lower() != location.strip().lower():
+            out = await search_properties(location=place["name"], property_type=property_type, min_price=min_price,
+                                          max_price=max_price, guests=guests, bedrooms=bedrooms, amenities=amenities,
+                                          check_in=check_in, check_out=check_out, sort=sort, keyword=keyword,
+                                          instant_book=instant_book, skip=0, limit=limit, response=None, _retry=True)
+            if out and response is not None:
+                response.headers["X-Search-Location"] = place["name"]
     return out
 
 

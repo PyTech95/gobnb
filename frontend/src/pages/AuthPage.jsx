@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { GoogleLogin } from '@react-oauth/google';
-import { Eye, EyeOff, Loader2, User, Building2, ChevronLeft, Mail } from 'lucide-react';
+import { Eye, EyeOff, Loader2, User, Building2, ChevronLeft, Mail, Smartphone } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,6 +11,86 @@ import { useAuth } from '../context/AuthContext';
 import { GOOGLE_ENABLED } from '../lib/config';
 import { LOGO_URL } from '../lib/brand';
 import { api, errorMessage } from '../lib/api';
+
+// Sign in (or sign up) with a one-time code sent by SMS. Shown only when the admin
+// has switched on MSG91 in System Settings.
+const OtpForm = ({ role, onDone }) => {
+    const { otpLogin } = useAuth();
+    const [step, setStep] = useState('phone'); // phone -> code -> details
+    const [phone, setPhone] = useState('');
+    const [otp, setOtp] = useState('');
+    const [name, setName] = useState('');
+    const [email, setEmail] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [wait, setWait] = useState(0);
+
+    useEffect(() => {
+        if (wait <= 0) return undefined;
+        const t = setTimeout(() => setWait(wait - 1), 1000);
+        return () => clearTimeout(t);
+    }, [wait]);
+
+    const send = async (e) => {
+        e?.preventDefault();
+        setBusy(true);
+        try {
+            await api.post('/auth/otp/send', { phone });
+            toast.success('Code sent by SMS');
+            setStep('code'); setWait(30);
+        } catch (err) { toast.error(errorMessage(err, 'Could not send the code')); }
+        finally { setBusy(false); }
+    };
+
+    const verify = async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        try {
+            const extra = step === 'details' ? { name: name.trim(), email: email.trim() || undefined, role } : {};
+            const r = await otpLogin(phone, otp.trim(), extra);
+            if (r?.need_details) { setStep('details'); return; }
+            toast.success(`Welcome${r.name ? `, ${r.name.split(' ')[0]}` : ''}!`);
+            onDone(r);
+        } catch (err) { toast.error(errorMessage(err, 'Could not verify the code')); }
+        finally { setBusy(false); }
+    };
+
+    if (step === 'phone') return (
+        <form onSubmit={send} className="space-y-4">
+            <div><Label htmlFor="otp-phone">Mobile number</Label>
+                <div className="flex gap-2">
+                    <span className="h-12 px-3 flex items-center rounded-md border bg-stone-50 text-stone-600">+91</span>
+                    <Input id="otp-phone" type="tel" inputMode="numeric" autoComplete="tel-national" className="h-12 text-base" placeholder="98765 43210"
+                        value={phone} onChange={(e) => setPhone(e.target.value)} required data-testid="otp-phone" />
+                </div></div>
+            <Button type="submit" className="w-full h-12 rounded-xl text-base font-semibold" disabled={busy} data-testid="otp-send">
+                {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Send code'}
+            </Button>
+        </form>
+    );
+    return (
+        <form onSubmit={verify} className="space-y-4">
+            <p className="text-sm text-stone-600">Code sent to +91 {phone.replace(/\D/g, '').slice(-10)}. <button type="button" className="text-primary font-medium" onClick={() => { setStep('phone'); setOtp(''); }}>Change</button></p>
+            <div><Label htmlFor="otp-code">6-digit code</Label>
+                <Input id="otp-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} className="h-12 text-base tracking-[0.4em] text-center"
+                    value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} required disabled={step === 'details'} data-testid="otp-code" /></div>
+            {step === 'details' && (
+                <>
+                    <p className="text-sm text-stone-600">New here? Tell us your name to create your account.</p>
+                    <div><Label htmlFor="otp-name">{role === 'host' ? 'Your name (or business name)' : 'Full name'}</Label>
+                        <Input id="otp-name" autoComplete="name" className="h-12 text-base" value={name} onChange={(e) => setName(e.target.value)} required /></div>
+                    <div><Label htmlFor="otp-email">Email (optional, for booking receipts)</Label>
+                        <Input id="otp-email" type="email" autoComplete="email" className="h-12 text-base" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+                </>
+            )}
+            <Button type="submit" className="w-full h-12 rounded-xl text-base font-semibold" disabled={busy} data-testid="otp-verify">
+                {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : step === 'details' ? 'Create account' : 'Verify & continue'}
+            </Button>
+            <p className="text-sm text-center text-stone-500">
+                {wait > 0 ? `Resend code in ${wait}s` : <button type="button" className="text-primary font-medium" onClick={send} disabled={busy}>Resend code</button>}
+            </p>
+        </form>
+    );
+};
 
 export const homeFor = (role) =>
     role === 'super_admin' ? '/super-admin'
@@ -83,7 +163,13 @@ const AuthPage = () => {
     const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' });
     const [busy, setBusy] = useState(false);
     const [forgotOpen, setForgotOpen] = useState(false);
+    const [otpEnabled, setOtpEnabled] = useState(false);
+    const [useOtp, setUseOtp] = useState(false);
     const checked = useRef(false);
+
+    useEffect(() => {
+        api.get('/auth/otp/status').then((r) => { setOtpEnabled(!!r.data.enabled); setUseOtp(!!r.data.enabled); }).catch(() => {});
+    }, []);
 
     const goAfterAuth = (u) => {
         const target = redirectUrl && redirectUrl !== '/login' && redirectUrl !== '/' && (u.role === 'guest' || !isBookingFlow)
@@ -153,6 +239,32 @@ const AuthPage = () => {
                         ))}
                     </div>
 
+                    {otpEnabled && (
+                        <div className="grid grid-cols-2 gap-2 mb-4">
+                            {[[true, Smartphone, 'Mobile OTP'], [false, Mail, 'Email']].map(([v, Icon, label]) => (
+                                <button key={label} type="button" onClick={() => setUseOtp(v)} data-testid={`auth-method-${v ? 'otp' : 'email'}`}
+                                    className={`h-10 rounded-lg border text-sm font-medium flex items-center justify-center gap-2 ${useOtp === v ? 'border-primary text-primary bg-primary/5' : 'border-stone-200 text-stone-600'}`}>
+                                    <Icon className="h-4 w-4" />{label}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
+                    {otpEnabled && useOtp && mode === 'register' && (
+                        <div className="grid grid-cols-2 gap-3 mb-4">
+                            {[['guest', User, 'I want to book'], ['host', Building2, 'I am a host']].map(([r, Icon, t]) => (
+                                <button key={r} type="button" onClick={() => setRole(r)}
+                                    className={`p-3 rounded-xl border-2 text-left transition ${role === r ? 'border-primary bg-primary/5' : 'border-stone-200'}`}>
+                                    <Icon className={`h-5 w-5 mb-1 ${role === r ? 'text-primary' : 'text-stone-400'}`} />
+                                    <div className="font-semibold text-sm text-stone-900">{t}</div>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
+                    {otpEnabled && useOtp ? (
+                        <OtpForm role={mode === 'register' ? role : 'guest'} onDone={(u) => { checked.current = true; goAfterAuth(u); }} />
+                    ) : (
                     <form onSubmit={submit} className="space-y-4">
                         {mode === 'register' && (
                             <>
@@ -188,6 +300,7 @@ const AuthPage = () => {
                             {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : mode === 'login' ? 'Sign in' : 'Create account'}
                         </Button>
                     </form>
+                    )}
 
                     {GOOGLE_ENABLED && (
                         <>

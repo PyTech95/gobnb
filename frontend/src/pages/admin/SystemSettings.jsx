@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
-import { CreditCard, ExternalLink, Copy, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
+import { CreditCard, ExternalLink, Copy, CheckCircle2, XCircle, Loader2, MessageSquare } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, errorMessage } from '../../lib/api';
 import { refreshAppConfig } from '../../hooks/useAppConfig';
@@ -136,13 +136,80 @@ const PaymentSettings = () => {
     );
 };
 
+// MSG91 settings for mobile OTP sign-in.
+const SmsSettings = () => {
+    const [s, setS] = useState(null);
+    const [form, setForm] = useState({ authkey: '', template: '' });
+    const [phone, setPhone] = useState('');
+    const [busy, setBusy] = useState('');
+    const [test, setTest] = useState(null);
+
+    useEffect(() => {
+        api.get('/admin/settings/sms').then(({ data }) => { setS(data); setForm({ authkey: '', template: data.msg91_template_id || '' }); })
+            .catch((e) => toast.error(errorMessage(e)));
+    }, []);
+
+    const save = async (patch) => {
+        setBusy('save'); setTest(null);
+        try {
+            const { data } = await api.put('/admin/settings/sms', patch);
+            setS(data); setForm((f) => ({ ...f, authkey: '' }));
+            toast.success('SMS settings saved');
+        } catch (err) { toast.error(errorMessage(err)); } finally { setBusy(''); }
+    };
+
+    const runTest = async () => {
+        setBusy('test');
+        try { const { data } = await api.post('/admin/settings/sms/test', { phone }); setTest(data); }
+        catch (err) { setTest({ ok: false, message: errorMessage(err) }); } finally { setBusy(''); }
+    };
+
+    if (!s) return <Card><CardContent className="py-10 text-center text-stone-500">Loading…</CardContent></Card>;
+    return (
+        <Card data-testid="sms-settings">
+            <CardHeader>
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <CardTitle className="flex items-center gap-2"><MessageSquare className="h-5 w-5" />Mobile OTP login (MSG91)</CardTitle>
+                    <Badge className={s.ready ? 'bg-green-100 text-green-700' : 'bg-stone-100 text-stone-600'}>{s.ready ? 'On' : 'Off'}</Badge>
+                </div>
+                <CardDescription>
+                    Guests and hosts can sign in with a 6-digit SMS code. Needs your MSG91 Auth Key and a DLT-approved OTP template
+                    (MSG91 &gt; OTP &gt; Templates; the message must contain ##OTP##).
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save({ msg91_authkey: form.authkey.trim() || null, msg91_template_id: form.template.trim() }); }}>
+                    <div><Label htmlFor="sms-key">Auth Key</Label>
+                        <Input id="sms-key" type="password" autoComplete="off" placeholder={s.msg91_authkey_masked || 'Paste from MSG91 > Auth Key'}
+                            value={form.authkey} onChange={(e) => setForm({ ...form, authkey: e.target.value })} /></div>
+                    <div><Label htmlFor="sms-tpl">OTP Template ID</Label>
+                        <Input id="sms-tpl" value={form.template} onChange={(e) => setForm({ ...form, template: e.target.value })} /></div>
+                    <Button type="submit" disabled={busy === 'save'}>{busy === 'save' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}</Button>
+                </form>
+                <div className="flex items-center justify-between border-t pt-4">
+                    <div><div className="font-medium">Show "Mobile OTP" on the sign-in page</div>
+                        <div className="text-sm text-stone-500">Turn on after the test SMS arrives.</div></div>
+                    <Switch checked={s.enabled} onCheckedChange={(v) => save({ enabled: v })} />
+                </div>
+                <div className="flex gap-2 border-t pt-4">
+                    <Input placeholder="Your mobile number" inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                    <Button variant="outline" onClick={runTest} disabled={!phone || busy === 'test'}>{busy === 'test' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Send test SMS'}</Button>
+                </div>
+                {test && <p className={`text-sm flex items-center gap-2 ${test.ok ? 'text-green-700' : 'text-red-600'}`}>
+                    {test.ok ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}{test.message}</p>}
+            </CardContent>
+        </Card>
+    );
+};
+
 const SystemSettings = () => (
     <div className="p-4 sm:p-8 space-y-6 max-w-3xl">
         <div>
             <h1 className="text-2xl sm:text-3xl font-serif font-bold text-stone-900">System Settings</h1>
-            <p className="text-stone-500 mt-1">Payments, fees and your admin account</p>
+            <p className="text-stone-500 mt-1">Payments, SMS login, fees and your admin account</p>
         </div>
         <PaymentSettings />
+        <SmsSettings />
         <h2 className="text-xl font-semibold pt-4">Your admin account</h2>
         <AccountSettings />
     </div>

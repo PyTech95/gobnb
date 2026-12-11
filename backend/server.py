@@ -1901,6 +1901,8 @@ async def websocket_chat(websocket: WebSocket, token: str):
 
 from features import router as features_router  # noqa: E402
 app.include_router(features_router)
+from otp_login import router as otp_router  # noqa: E402
+app.include_router(otp_router)
 app.include_router(api_router)
 
 async def _complete_finished_stays_loop():

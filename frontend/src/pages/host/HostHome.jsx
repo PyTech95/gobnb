@@ -1,3 +1,4 @@
+import ListingHealthCard from '../../components/host/ListingHealthCard';
 import ZeroCommissionCard from '../../components/host/ZeroCommissionCard';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
@@ -206,6 +207,8 @@ const HostHome = ({ onNavigate }) => {
             </div>
 
             <ZeroCommissionCard onImport={() => onNavigate && onNavigate('properties')} onVerify={() => onNavigate && onNavigate('verification')} />
+
+            <ListingHealthCard onGo={(go) => onNavigate?.({ editor: 'properties', calendar: 'calendar', 'ota-sync': 'ota-sync', verification: 'verification', earnings: 'earnings' }[go] || 'properties')} />
 
             {/* Guest Updates / Questions */}
             {guestUpdates.length > 0 && (

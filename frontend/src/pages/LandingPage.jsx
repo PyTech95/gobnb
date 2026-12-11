@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -9,7 +9,9 @@ import {
     Home, Building2, TreePine, Waves, Mountain, 
     Tent, Castle, Sailboat, Flame, Sparkles
 } from 'lucide-react';
-import usePropertySearch from '../hooks/usePropertySearch';
+import usePropertySearch, { EMPTY_FILTERS } from '../hooks/usePropertySearch';
+import { CompactSearch } from '../components/search/SmartSearch';
+import { ResultsHeader, NearbyHint } from '../components/search/ResultsBits';
 import FiltersDialog from '../components/features/FiltersDialog';
 import NotificationBell from '../components/features/NotificationBell';
 import { SlidersHorizontal } from 'lucide-react';
@@ -37,24 +39,14 @@ const CATEGORIES = [
 const LandingPage = () => {
     const { user } = useAuth();
     const navigate = useNavigate();
-    const { properties, loading, error, params, update, retry, activeFilterCount } = usePropertySearch();
+    const { properties, loading, error, params, update, retry, activeFilterCount, correctedTo } = usePropertySearch();
     const selectedCategory = params.category;
-    const [searchOpen, setSearchOpen] = useState(false);
     const [filtersOpen, setFiltersOpen] = useState(false);
-    const [searchLocation, setSearchLocation] = useState('');
-    const [checkInDate, setCheckInDate] = useState('');
-    const [checkOutDate, setCheckOutDate] = useState('');
-    const [guestCount, setGuestCount] = useState('');
 
     const handleCategoryChange = (categoryId) => update({ category: categoryId });
 
-    const handleSearch = (e) => {
-        e.preventDefault();
-        update({ location: searchLocation.trim(), check_in: checkInDate, check_out: checkOutDate, guests: guestCount });
-        setSearchOpen(false);
-    };
-
     const showHome = !params.location && !params.check_in && !params.guests && activeFilterCount === 0 && selectedCategory === 'all';
+    const clearAll = () => update({ location: '', check_in: '', check_out: '', guests: '', category: 'all', filters: EMPTY_FILTERS });
     const pickDestination = (place) => { update({ location: place }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
     return (
@@ -75,19 +67,7 @@ const LandingPage = () => {
 
                         {/* Center Search Bar - Airbnb Style */}
                         <div className="hidden md:flex items-center">
-                            <button 
-                                onClick={() => setSearchOpen(!searchOpen)}
-                                className="flex items-center gap-4 px-4 py-2 border border-stone-300 rounded-full shadow-sm hover:shadow-md transition-shadow"
-                            >
-                                <span className="font-medium text-sm">{params.location || 'Anywhere'}</span>
-                                <span className="w-px h-6 bg-stone-300" />
-                                <span className="font-medium text-sm">{params.check_in ? `${params.check_in.slice(5)} → ${params.check_out.slice(5)}` : 'Any week'}</span>
-                                <span className="w-px h-6 bg-stone-300" />
-                                <span className="text-stone-500 text-sm">{params.guests ? `${params.guests} guests` : 'Add guests'}</span>
-                                <div className="bg-primary p-2 rounded-full">
-                                    <Search className="h-4 w-4 text-white" />
-                                </div>
-                            </button>
+                            <CompactSearch params={params} onSearch={(s) => { update(s); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
                         </div>
 
                         {/* Right Side */}
@@ -108,69 +88,6 @@ const LandingPage = () => {
                         </div>
                     </div>
 
-                    {/* Expanded Search Panel */}
-                    {searchOpen && (
-                        <div className="absolute left-0 right-0 top-full bg-white border-b border-stone-200 shadow-lg py-6 animate-in slide-in-from-top-2 z-50">
-                            <form onSubmit={handleSearch} className="max-w-4xl mx-auto px-4">
-                                <div className="flex flex-col md:flex-row items-stretch md:items-center bg-stone-100 rounded-2xl md:rounded-full p-2 gap-2 md:gap-0">
-                                    <div className="flex-1 px-4 py-3 bg-white md:bg-transparent rounded-xl md:rounded-none">
-                                        <label className="block text-xs font-bold text-stone-800">Where</label>
-                                        <input 
-                                            type="text"
-                                            placeholder="Search destinations (e.g., Goa, Mumbai)"
-                                            value={searchLocation}
-                                            onChange={(e) => setSearchLocation(e.target.value)}
-                                            className="w-full bg-transparent border-none text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none"
-                                        />
-                                    </div>
-                                    <div className="hidden md:block w-px h-10 bg-stone-300" />
-                                    <div className="flex-1 px-4 py-3 bg-white md:bg-transparent rounded-xl md:rounded-none">
-                                        <label className="block text-xs font-bold text-stone-800">Check in</label>
-                                        <input 
-                                            type="date"
-                                            value={checkInDate}
-                                            onChange={(e) => setCheckInDate(e.target.value)}
-                                            min={new Date().toISOString().split('T')[0]}
-                                            className="w-full bg-transparent border-none text-sm text-stone-900 focus:outline-none"
-                                        />
-                                    </div>
-                                    <div className="hidden md:block w-px h-10 bg-stone-300" />
-                                    <div className="flex-1 px-4 py-3 bg-white md:bg-transparent rounded-xl md:rounded-none">
-                                        <label className="block text-xs font-bold text-stone-800">Check out</label>
-                                        <input 
-                                            type="date"
-                                            value={checkOutDate}
-                                            onChange={(e) => setCheckOutDate(e.target.value)}
-                                            min={checkInDate || new Date().toISOString().split('T')[0]}
-                                            className="w-full bg-transparent border-none text-sm text-stone-900 focus:outline-none"
-                                        />
-                                    </div>
-                                    <div className="hidden md:block w-px h-10 bg-stone-300" />
-                                    <div className="flex-1 px-4 py-3 bg-white md:bg-transparent rounded-xl md:rounded-none flex items-center justify-between gap-4">
-                                        <div className="flex-1">
-                                            <label className="block text-xs font-bold text-stone-800">Guests</label>
-                                            <select
-                                                value={guestCount}
-                                                onChange={(e) => setGuestCount(e.target.value)}
-                                                className="w-full bg-transparent border-none text-sm text-stone-900 focus:outline-none"
-                                            >
-                                                <option value="">Add guests</option>
-                                                <option value="1">1 guest</option>
-                                                <option value="2">2 guests</option>
-                                                <option value="3">3 guests</option>
-                                                <option value="4">4 guests</option>
-                                                <option value="5">5+ guests</option>
-                                            </select>
-                                        </div>
-                                        <Button type="submit" className="bg-primary hover:bg-primary/90 text-white rounded-full px-6 py-3 flex items-center gap-2">
-                                            <Search className="h-4 w-4" />
-                                            <span className="font-medium">Search</span>
-                                        </Button>
-                                    </div>
-                                </div>
-                            </form>
-                        </div>
-                    )}
                 </div>
 
                 {/* Category Filter Bar - Airbnb Style */}
@@ -219,10 +136,8 @@ const LandingPage = () => {
                     </>
                 )}
                 {!showHome && !loading && properties.length > 0 && (
-                    <div className="flex items-center justify-between mb-5 text-sm">
-                        <span className="text-stone-600">{properties.length} stay{properties.length === 1 ? '' : 's'}{params.location ? ` in ${params.location}` : ''}</span>
-                        <button className="font-medium underline" onClick={() => update({ location: '', check_in: '', check_out: '', guests: '', category: 'all', filters: { min_price: '', max_price: '', bedrooms: '', amenities: [], sort: '', instant_book: false } })}>Clear search</button>
-                    </div>
+                    <ResultsHeader count={properties.length} params={params} correctedTo={correctedTo}
+                        onSort={(sort) => update({ filters: { ...params.filters, sort } })} onClear={clearAll} />
                 )}
                 {/* Property Grid - Airbnb Style */}
                 {loading ? (
@@ -245,9 +160,10 @@ const LandingPage = () => {
                         </div>
                         <h3 className="text-xl font-semibold text-stone-900 mb-2">{error ? 'Could not load stays' : 'No stays match your search'}</h3>
                         <p className="text-stone-500 mb-4">{error || 'Try other dates, a different place or fewer filters.'}</p>
-                        <Button variant="outline" onClick={() => (error ? retry() : update({ location: '', check_in: '', check_out: '', guests: '', category: 'all', filters: { min_price: '', max_price: '', bedrooms: '', amenities: [], sort: '' } }))}>
+                        <Button variant="outline" onClick={() => (error ? retry() : clearAll())}>
                             {error ? 'Try again' : 'Clear search'}
                         </Button>
+                        {!error && params.location && <NearbyHint location={params.location} onPick={(place) => update({ location: place })} />}
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-6">

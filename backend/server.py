@@ -63,6 +63,7 @@ app.add_middleware(
     allow_credentials=cors_origins != ["*"],
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Search-Location"],
 )
 
 app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY)
@@ -1955,6 +1956,8 @@ from demo_listings import build_router as _demo_router, seed_demo_once  # noqa: 
 app.include_router(_demo_router(get_current_user, lambda: db))
 from growth import router as growth_router  # noqa: E402
 app.include_router(growth_router)
+from discovery import router as discovery_router  # noqa: E402
+app.include_router(discovery_router)
 app.include_router(api_router)
 
 async def _complete_finished_stays_loop():

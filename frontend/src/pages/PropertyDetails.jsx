@@ -17,6 +17,7 @@ import useWishlist from '../hooks/useWishlist';
 import PaymentDialog from '../components/features/PaymentDialog';
 import ReviewsSection from '../components/features/ReviewsSection';
 import { LOGO_URL } from '../lib/brand';
+import { isGuestFavourite, isInstantBook, mapsUrl, whatsappShareUrl } from '../lib/listing';
 
 
 // Map amenity names to icons
@@ -236,6 +237,12 @@ const PropertyDetails = () => {
                 {/* Title Section */}
                 <div className="mb-6">
                     <h1 className="text-2xl md:text-3xl font-semibold text-stone-900 mb-2">{property.title}</h1>
+                    {(isGuestFavourite(property) || isInstantBook(property)) && (
+                        <div className="flex flex-wrap gap-2 mb-2" data-testid="listing-badges">
+                            {isGuestFavourite(property) && <span className="inline-flex items-center gap-1 rounded-full border border-stone-300 px-3 py-1 text-sm font-medium">🏆 Guest favourite</span>}
+                            {isInstantBook(property) && <span className="inline-flex items-center gap-1 rounded-full border border-stone-300 px-3 py-1 text-sm font-medium">⚡ Instant Book</span>}
+                        </div>
+                    )}
                     <div className="flex flex-wrap items-center justify-between gap-4">
                         <div className="flex items-center gap-2 text-sm">
                             <div className="flex items-center gap-1">
@@ -245,13 +252,17 @@ const PropertyDetails = () => {
                             <span className="text-stone-400">·</span>
                             <a href="#reviews" className="underline font-medium">{property.review_count || 0} review{property.review_count === 1 ? '' : 's'}</a>
                             <span className="text-stone-400">·</span>
-                            <span className="underline font-medium">{property.location}</span>
+                            <a href={mapsUrl(property)} target="_blank" rel="noopener noreferrer" className="underline font-medium inline-flex items-center gap-1" data-testid="view-on-map"><MapPin className="h-4 w-4" />{property.location}</a>
                         </div>
                         <div className="flex items-center gap-4">
                             <button onClick={handleShare} className="flex items-center gap-2 hover:bg-stone-100 px-3 py-2 rounded-lg transition-colors">
                                 <Share className="h-4 w-4" />
                                 <span className="underline font-medium text-sm">Share</span>
                             </button>
+                            <a href={whatsappShareUrl(property.title, `${PUBLIC_WEB_URL}/properties/${id}`)} target="_blank" rel="noopener noreferrer"
+                                className="flex items-center gap-2 hover:bg-stone-100 px-3 py-2 rounded-lg transition-colors" data-testid="share-whatsapp">
+                                <span className="underline font-medium text-sm">WhatsApp</span>
+                            </a>
                             <button 
                                 onClick={() => setIsSaved(!isSaved)}
                                 className="flex items-center gap-2 hover:bg-stone-100 px-3 py-2 rounded-lg transition-colors"
@@ -445,7 +456,9 @@ const PropertyDetails = () => {
                             >
                                 {reserving ? 'Checking dates…' : 'Reserve'}
                             </Button>
-                            <p className="text-center text-sm text-stone-500 mt-3">Full refund if the host declines</p>
+                            <p className="text-center text-sm text-stone-500 mt-3">
+                                {isInstantBook(property) ? '⚡ Instant Book: confirmed as soon as you pay' : 'Full refund if the host declines'}
+                            </p>
 
                             {/* Price Breakdown */}
                             {nights > 0 && (

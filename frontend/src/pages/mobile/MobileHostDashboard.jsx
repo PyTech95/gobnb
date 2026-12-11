@@ -332,6 +332,16 @@ const MobileHostDashboard = () => {
                 </button>
             </MobileCard>
 
+            {/* One app, two modes */}
+            <Button
+                onClick={() => navigate('/dashboard')}
+                variant="outline"
+                className="w-full h-12 mb-3"
+                data-testid="switch-to-travelling"
+            >
+                Switch to travelling
+            </Button>
+
             {/* Logout */}
             <Button 
                 onClick={handleLogout}

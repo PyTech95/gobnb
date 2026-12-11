@@ -1,3 +1,4 @@
+import { isGuestFavourite, isInstantBook } from '../lib/listing';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Link, useNavigate } from 'react-router-dom';
@@ -15,6 +16,7 @@ import FiltersDialog from '../components/features/FiltersDialog';
 import NotificationBell from '../components/features/NotificationBell';
 import { SlidersHorizontal } from 'lucide-react';
 import { LOGO_URL } from '../lib/brand';
+import { HomeHero, PopularDestinations, TrustStrip, HostCta } from '../components/home/HomeSections';
 
 
 // Airbnb-style category icons
@@ -54,6 +56,8 @@ const LandingPage = () => {
     };
 
     const toggleWishlist = (e, propertyId) => toggle(propertyId, e);
+    const showHome = !params.location && !params.check_in && !params.guests && activeFilterCount === 0 && selectedCategory === 'all';
+    const pickDestination = (place) => { update({ location: place }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
     const nextImage = (e, propertyId, totalImages) => {
         e.preventDefault();
@@ -227,6 +231,21 @@ const LandingPage = () => {
 
             {/* Main Content */}
             <main className="max-w-[2000px] mx-auto px-6 lg:px-10 py-6">
+                {showHome && (
+                    <>
+                        <HomeHero firstName={user?.name?.split(' ')[0]} onSearch={(f) => update(f)} />
+                        <TrustStrip />
+                        <PopularDestinations onPick={pickDestination} />
+                        <h2 className="text-xl md:text-2xl font-bold text-stone-900 mb-1">Stays guests love</h2>
+                        <p className="text-sm text-stone-500 mb-5">Top-rated homes, villas and resorts on GoBnB</p>
+                    </>
+                )}
+                {!showHome && !loading && properties.length > 0 && (
+                    <div className="flex items-center justify-between mb-5 text-sm">
+                        <span className="text-stone-600">{properties.length} stay{properties.length === 1 ? '' : 's'}{params.location ? ` in ${params.location}` : ''}</span>
+                        <button className="font-medium underline" onClick={() => update({ location: '', check_in: '', check_out: '', guests: '', category: 'all', filters: { min_price: '', max_price: '', bedrooms: '', amenities: [], sort: '', instant_book: false } })}>Clear search</button>
+                    </div>
+                )}
                 {/* Property Grid - Airbnb Style */}
                 {loading ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-6">
@@ -325,9 +344,10 @@ const LandingPage = () => {
                                         )}
 
                                         {/* Guest Favorite Badge */}
-                                        {property.is_approved && (
-                                            <div className="absolute top-3 left-3 bg-white px-2 py-1 rounded-full text-xs font-medium shadow-sm">
-                                                Guest favourite
+                                        {(isGuestFavourite(property) || isInstantBook(property)) && (
+                                            <div className="absolute top-3 left-3 flex gap-1">
+                                                {isGuestFavourite(property) && <span className="bg-white px-2 py-1 rounded-full text-xs font-medium shadow-sm">Guest favourite</span>}
+                                                {isInstantBook(property) && <span className="bg-white px-2 py-1 rounded-full text-xs font-medium shadow-sm" title="Instant Book">⚡ Instant</span>}
                                             </div>
                                         )}
                                     </div>
@@ -357,6 +377,7 @@ const LandingPage = () => {
                         })}
                     </div>
                 )}
+                {showHome && <HostCta />}
             </main>
 
             {/* Airbnb-style Footer */}

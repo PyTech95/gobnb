@@ -152,7 +152,7 @@ function AppRoutes() {
             
             {/* Guest Routes */}
             <Route path="/dashboard" element={
-                <ProtectedRoute allowedRoles={['guest']}>
+                <ProtectedRoute allowedRoles={['guest', 'host']}>
                     <GuestDashboard />
                 </ProtectedRoute>
             } />
@@ -200,7 +200,7 @@ function AppRoutes() {
 
           {/* Guest Dashboard - has its own header, NO Layout wrapper */}
           <Route path="/dashboard" element={
-            <ProtectedRoute allowedRoles={['guest']}>
+            <ProtectedRoute allowedRoles={['guest', 'host']}>
               <GuestDashboard />
             </ProtectedRoute>
           } />

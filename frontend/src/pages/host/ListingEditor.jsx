@@ -57,6 +57,7 @@ const ListingEditor = ({ propertyId, onBack }) => {
         first_aid_kit: false,
         // Cancellation
         cancellation_policy: 'flexible',
+        instant_book: false,
         // Compliance
         is_society_flat: false,
         has_society_noc: false,
@@ -421,6 +422,15 @@ const ListingEditor = ({ propertyId, onBack }) => {
                                             <div className="text-sm text-stone-500">{policy.desc}</div>
                                         </button>
                                     ))}
+                                    <label className="flex items-start gap-3 p-4 rounded-xl border-2 border-stone-200 cursor-pointer" data-testid="instant-book-toggle">
+                                        <input type="checkbox" className="h-5 w-5 mt-0.5 accent-[#e07b39]"
+                                            checked={!!formData.instant_book}
+                                            onChange={(e) => setFormData(prev => ({ ...prev, instant_book: e.target.checked }))} />
+                                        <span>
+                                            <span className="font-medium block">⚡ Instant Book</span>
+                                            <span className="text-sm text-stone-500">Guests are confirmed as soon as they pay, without waiting for you. Listings with Instant Book get more bookings.</span>
+                                        </span>
+                                    </label>
                                 </div>
                             </CardContent>
                         )}

@@ -17,6 +17,7 @@ services:
 
   api:
     build: ${GIT_REPO:-https://github.com/PyTech95/gobnb.git}#${BUILD_REF:-${GIT_REF:-claude/project-thread-a5av2n}}:backend
+    pull_policy: build
     restart: unless-stopped
     depends_on:
       mongo:
@@ -46,6 +47,7 @@ services:
       args:
         DOMAIN: ${DOMAIN:-gobnb.co.in}
         REACT_APP_LOGO_URL: ${REACT_APP_LOGO_URL:-}
+    pull_policy: build
     restart: unless-stopped
     depends_on:
       - api

@@ -49,8 +49,8 @@ jobs:
       - name: Build web app and copy into Android
         env:
           CI: "false"
-          REACT_APP_BACKEND_URL: ${{ secrets.REACT_APP_BACKEND_URL || 'https://gobnb-api-hm45.onrender.com' }}
-          REACT_APP_PUBLIC_WEB_URL: ${{ secrets.REACT_APP_PUBLIC_WEB_URL || 'https://gobnb-web-hm45.onrender.com' }}
+          REACT_APP_BACKEND_URL: ${{ secrets.REACT_APP_BACKEND_URL || 'https://gobnb.co.in' }}
+          REACT_APP_PUBLIC_WEB_URL: ${{ secrets.REACT_APP_PUBLIC_WEB_URL || 'https://gobnb.co.in' }}
         run: yarn build && npx cap sync android
       - name: Write keystore
         env:

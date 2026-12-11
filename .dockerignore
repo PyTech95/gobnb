@@ -1,0 +1,7 @@
+**/node_modules
+frontend/build
+frontend/android
+frontend/ios
+backend/.mongo
+**/.env
+.git

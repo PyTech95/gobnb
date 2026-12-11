@@ -1,0 +1,5 @@
+.env
+.mongo
+__pycache__
+*.pyc
+tests

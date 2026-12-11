@@ -84,6 +84,10 @@ const AuthPage = () => {
     const [busy, setBusy] = useState(false);
     const [forgotOpen, setForgotOpen] = useState(false);
     const checked = useRef(false);
+    useEffect(() => {
+        if (searchParams.get('expired')) toast.info('Your session has expired. Please log in again.');
+        // eslint-disable-next-line
+    }, []);
 
     const goAfterAuth = (u) => {
         const target = redirectUrl && redirectUrl !== '/login' && redirectUrl !== '/' && (u.role === 'guest' || !isBookingFlow)

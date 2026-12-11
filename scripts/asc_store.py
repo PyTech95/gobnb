@@ -119,8 +119,8 @@ def main():
                    "violenceRealisticProlongedGraphicOrSadistic", "gunsOrOtherWeapons"]
     attrs = {k: "NONE" for k in none_fields if k in ar["attributes"]}
     for k in ("gambling", "unrestrictedWebAccess", "lootBox", "messagingAndChat", "userGeneratedContent",
-              "advertising", "ageAssurance", "parentalControls", "healthOrWellnessTopics"):
-        if k in ar["attributes"]:
+              "advertising", "ageAssurance", "parentalControls", "healthOrWellnessTopics", "socialMedia"):
+        if k in ar["attributes"] or k == "socialMedia":
             attrs[k] = k in ("messagingAndChat", "userGeneratedContent")
     try:
         api("PATCH", f"/v1/ageRatingDeclarations/{ar['id']}", {"data": {"type": "ageRatingDeclarations", "id": ar["id"], "attributes": attrs}})

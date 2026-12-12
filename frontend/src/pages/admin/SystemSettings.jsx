@@ -5,7 +5,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
-import { CreditCard, ExternalLink, Copy, CheckCircle2, XCircle, Loader2, MessageSquare, Sparkles, Images, Mail } from 'lucide-react';
+import { CreditCard, ExternalLink, Copy, CheckCircle2, XCircle, Loader2, MessageSquare, Sparkles, Images, Mail, Wallet, Image as ImageIcon } from 'lucide-react';
+import { LOGO_URL } from '../../lib/brand';
 import { toast } from 'sonner';
 import { api, errorMessage } from '../../lib/api';
 import { refreshAppConfig } from '../../hooks/useAppConfig';
@@ -385,6 +386,94 @@ const AiSettings = () => {
     );
 };
 
+// Automatic host payouts (Razorpay Route). Manual "Mark paid" keeps working for everyone else.
+const PayoutAutoSettings = () => {
+    const [s, setS] = useState(null);
+    const [busy, setBusy] = useState(false);
+    useEffect(() => { api.get('/admin/settings/payouts').then(({ data }) => setS(data)).catch(() => {}); }, []);
+    const save = async (patch) => {
+        setBusy(true);
+        try { const { data } = await api.put('/admin/settings/payouts', patch); setS(data); toast.success('Payout settings saved'); }
+        catch (err) { toast.error(errorMessage(err)); } finally { setBusy(false); }
+    };
+    if (!s) return null;
+    const badge = s.active ? ['On', 'bg-green-100 text-green-700'] : s.enabled ? ['Waiting for live keys', 'bg-amber-100 text-amber-800'] : ['Off (manual payouts)', 'bg-stone-100 text-stone-600'];
+    return (
+        <Card data-testid="payout-settings">
+            <CardHeader>
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <CardTitle className="flex items-center gap-2"><Wallet className="h-5 w-5" />Automatic host payouts (Razorpay Route)</CardTitle>
+                    <Badge className={badge[1]}>{badge[0]}</Badge>
+                </div>
+                <CardDescription>
+                    When on, hosts who connect their bank in Earnings get each payout from Razorpay automatically, the day after the guest checks in.
+                    Hosts who have not connected are still paid by you with "Mark paid" (UTR). Needs live Razorpay keys and Route enabled on your Razorpay account.
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                    <div>
+                        <p className="font-medium text-sm">Turn on automatic payouts</p>
+                        <p className="text-xs text-stone-500">{s.live ? 'Live keys saved.' : `Current payment mode: ${s.payment_mode}. It starts working only with rzp_live_ keys.`}</p>
+                    </div>
+                    <Switch checked={s.enabled} disabled={busy} onCheckedChange={(v) => save({ auto_enabled: v })} data-testid="auto-payouts-switch" />
+                </div>
+                <div className="flex items-center gap-3">
+                    <Label htmlFor="hold-days" className="text-sm">Release payout</Label>
+                    <Input id="hold-days" type="number" min={0} max={14} className="w-20" defaultValue={s.hold_days_after_checkin}
+                        onBlur={(e) => { const v = Math.max(0, Math.min(14, parseInt(e.target.value, 10) || 0)); if (v !== s.hold_days_after_checkin) save({ hold_days_after_checkin: v }); }} />
+                    <span className="text-sm text-stone-500">day(s) after check-in</span>
+                </div>
+                <p className="text-xs text-stone-500">Hosts connected: {s.connected_hosts} · waiting for Razorpay check: {s.pending_hosts}</p>
+            </CardContent>
+        </Card>
+    );
+};
+
+// Site logo, served from our own server.
+const BrandSettings = () => {
+    const [s, setS] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const [v, setV] = useState(Date.now());
+    useEffect(() => { api.get('/admin/settings/brand').then(({ data }) => setS(data)).catch(() => {}); }, []);
+    const upload = async (file) => {
+        if (!file) return;
+        setBusy(true);
+        try {
+            const fd = new FormData(); fd.append('file', file);
+            const { data } = await api.post('/admin/settings/brand/logo', fd, { timeout: 60000 });
+            setS(data); setV(Date.now()); toast.success('Logo updated. It shows everywhere within an hour (refresh to see it now).');
+        } catch (err) { toast.error(errorMessage(err)); } finally { setBusy(false); }
+    };
+    const reset = async () => {
+        setBusy(true);
+        try { const { data } = await api.delete('/admin/settings/brand/logo'); setS(data); setV(Date.now()); toast.success('Original logo restored'); }
+        catch (err) { toast.error(errorMessage(err)); } finally { setBusy(false); }
+    };
+    if (!s) return null;
+    return (
+        <Card data-testid="brand-settings">
+            <CardHeader>
+                <CardTitle className="flex items-center gap-2"><ImageIcon className="h-5 w-5" />Logo</CardTitle>
+                <CardDescription>The logo on the website, admin panel and emails is served from GoBnB's own server. Upload a new one any time (PNG, JPG or WEBP, under 1 MB; a transparent PNG looks best).</CardDescription>
+            </CardHeader>
+            <CardContent className="flex items-center gap-4 flex-wrap">
+                <div className="h-20 w-40 rounded-lg border border-stone-200 bg-white flex items-center justify-center p-2">
+                    <img src={`${LOGO_URL}${LOGO_URL.includes('?') ? '&' : '?'}v=${v}`} alt="Current logo" className="max-h-full max-w-full object-contain" />
+                </div>
+                <div className="flex gap-2 flex-wrap">
+                    <label className="inline-flex">
+                        <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" disabled={busy}
+                            onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} data-testid="logo-file" />
+                        <span className={`inline-flex items-center h-9 px-4 rounded-md text-sm font-medium cursor-pointer ${busy ? 'bg-stone-200 text-stone-500' : 'bg-primary text-white hover:bg-primary/90'}`}>{busy ? 'Uploading…' : 'Upload new logo'}</span>
+                    </label>
+                    {s.custom_logo && <Button variant="outline" size="sm" className="h-9" disabled={busy} onClick={reset}>Use original logo</Button>}
+                </div>
+            </CardContent>
+        </Card>
+    );
+};
+
 const SystemSettings = () => (
     <div className="p-4 sm:p-8 space-y-6 max-w-3xl">
         <div>
@@ -392,11 +481,13 @@ const SystemSettings = () => (
             <p className="text-stone-500 mt-1">Payments, SMS login, AI, fees and your admin account</p>
         </div>
         <PaymentSettings />
+        <PayoutAutoSettings />
         <SmsSettings />
         <EmailSettings />
         <AiSettings />
         <DemoListings />
         <InvoiceSettingsCard />
+        <BrandSettings />
         <h2 className="text-xl font-semibold pt-4">Your admin account</h2>
         <AccountSettings />
     </div>

@@ -120,6 +120,7 @@ class UserCreate(UserBase):
 
 class User(UserBase):
     phone: Optional[str] = None
+    permissions: Optional[List[str]] = None  # sub-admins (role "admin") only
     id: Optional[PyObjectId] = Field(default=None, validation_alias=AliasChoices("id", "_id"))
     is_active: bool = True
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -132,6 +133,9 @@ class PropertyCreate(BaseModel):
     property_type: str = "Homestay" # Resort, Homestay, Boutique Homestay, Studio Apartment, Villa
     price_per_night: float
     weekend_price: Optional[float] = None
+    # Long-stay discounts in % (7+ nights = weekly, 28+ nights = monthly)
+    weekly_discount: Optional[float] = Field(default=None, ge=0, le=90)
+    monthly_discount: Optional[float] = Field(default=None, ge=0, le=90)
     images: List[str] = []
     amenities: List[str] = []
     max_guests: int
@@ -187,6 +191,9 @@ class Property(BaseModel):
     location: str
     price_per_night: float
     weekend_price: Optional[float] = None
+    # Long-stay discounts in % (7+ nights = weekly, 28+ nights = monthly)
+    weekly_discount: Optional[float] = Field(default=None, ge=0, le=90)
+    monthly_discount: Optional[float] = Field(default=None, ge=0, le=90)
     images: List[str] = []
     amenities: List[str] = []
     max_guests: int
@@ -238,6 +245,9 @@ class Booking(BaseModel):
     nights: Optional[int] = None
     subtotal: Optional[float] = None
     service_fee: Optional[float] = None
+    nights_total: Optional[float] = None
+    discount_percent: Optional[float] = None
+    discount_amount: Optional[float] = None
     total_price: float
     payment_status: Optional[str] = None
     status: str = "pending"
@@ -333,6 +343,38 @@ async def get_current_user(request: Request):
     
     user['id'] = str(user['_id'])
     return User(**user)
+
+
+# ---- Admin access control -------------------------------------------------
+# Super admin can do everything. A sub-admin (role "admin") only gets the
+# sections a super admin ticked for them. Settings, keys and sub-admin
+# management stay super-admin only.
+ADMIN_PERMISSIONS = {
+    "property_approval": "Approve / reject listings",
+    "host_management": "Hosts (view, block)",
+    "guest_management": "Guests (view, block)",
+    "bookings": "Bookings and invoices",
+    "payouts": "Payouts, wallet and refunds",
+    "disputes": "Chats and disputes",
+    "support": "Support inbox",
+    "host_verification": "Host document verification",
+    "reports": "Dashboard, reports and visitor analytics",
+}
+
+
+def has_perm(user, perm: str) -> bool:
+    if user is None:
+        return False
+    if user.role == "super_admin":
+        return True
+    return user.role == "admin" and perm in (user.permissions or [])
+
+
+def require_perm(user, perm: str):
+    if user is None or user.role not in ("super_admin", "admin"):
+        raise HTTPException(status_code=403, detail="Admin access required")
+    if not has_perm(user, perm):
+        raise HTTPException(status_code=403, detail=f"You do not have access to {ADMIN_PERMISSIONS.get(perm, perm).lower()}. Ask the super admin.")
 
 
 def prop_query(property_id: str) -> dict:
@@ -624,7 +666,11 @@ async def create_booking(booking: BookingCreate, current_user: User = Depends(ge
     from features import price_breakdown, get_pay_settings
     ps = await get_pay_settings()
     per_night = await nightly_prices(prop, check_in.date(), nights)
-    booking_dict.update(price_breakdown(sum(per_night), 1, ps.fee_pct, ps.commission_pct))
+    nights_total = sum(per_night)
+    disc_pct = stay_discount_percent(prop, nights)
+    disc_amount = round(nights_total * disc_pct / 100, 2)
+    booking_dict.update(price_breakdown(nights_total - disc_amount, 1, ps.fee_pct, ps.commission_pct))
+    booking_dict.update(nights_total=round(nights_total, 2), discount_percent=disc_pct, discount_amount=disc_amount)
     booking_dict['payment_status'] = "unpaid"
     
     new_booking = await db.bookings.insert_one(booking_dict)
@@ -719,6 +765,8 @@ async def accept_booking(booking_id: str, current_user: User = Depends(get_curre
         raise HTTPException(status_code=400, detail="Failed to accept booking")
     
     from features import notify
+    from auto_payouts import schedule_transfer
+    await schedule_transfer({**booking, "status": "confirmed"})
     prop = await db.properties.find_one(prop_query(str(booking.get('property_id'))))
     await notify(booking.get('guest_id'), "booking_confirmed", "Booking confirmed!",
                  f"Your stay at {(prop or {}).get('title', 'the property')} is confirmed.", "/dashboard", email=False)
@@ -996,8 +1044,7 @@ async def mark_messages_read(conversation_id: str, current_user: User = Depends(
 # Admin
 @api_router.get("/admin/properties/pending", response_model=List[Property])
 async def get_pending_properties(current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "property_approval")
     
     cursor = db.properties.find({"is_approved": False})
     properties = await cursor.to_list(length=100)
@@ -1015,8 +1062,7 @@ async def get_pending_properties(current_user: User = Depends(get_current_user))
 
 @api_router.post("/admin/properties/{property_id}/approve")
 async def approve_property(property_id: str, current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "property_approval")
     
     # Try to find property by UUID first (for properties created via /host/properties)
     result = await db.properties.update_one(
@@ -1046,8 +1092,7 @@ async def approve_property(property_id: str, current_user: User = Depends(get_cu
 
 @api_router.post("/admin/properties/{property_id}/reject")
 async def reject_property(property_id: str, current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "property_approval")
     
     # Try to find property by UUID first (for properties created via /host/properties)
     existing_property = await db.properties.find_one({"id": property_id})
@@ -1079,8 +1124,7 @@ async def reject_property(property_id: str, current_user: User = Depends(get_cur
 # Super Admin Stats
 @api_router.get("/admin/properties")
 async def get_admin_properties(status: str = "all", current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "property_approval")
     
     query = {}
     if status == "pending":
@@ -1103,8 +1147,7 @@ async def get_admin_properties(status: str = "all", current_user: User = Depends
 # Admin Host Management
 @api_router.get("/admin/hosts")
 async def get_admin_hosts(current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "host_management")
     
     hosts = await db.users.find({"role": "host"}).to_list(100)
     
@@ -1127,8 +1170,7 @@ async def get_admin_hosts(current_user: User = Depends(get_current_user)):
 
 @api_router.post("/admin/hosts/{host_id}/toggle-status")
 async def toggle_host_status(host_id: str, current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "host_management")
     
     host = await db.users.find_one({"_id": oid(host_id)})
     if not host:
@@ -1145,8 +1187,7 @@ async def toggle_host_status(host_id: str, current_user: User = Depends(get_curr
 # Admin Guest Management
 @api_router.get("/admin/guests")
 async def get_admin_guests(current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "guest_management")
     
     guests = await db.users.find({"role": "guest"}).to_list(100)
     
@@ -1169,8 +1210,7 @@ async def get_admin_guests(current_user: User = Depends(get_current_user)):
 
 @api_router.post("/admin/guests/{guest_id}/toggle-status")
 async def toggle_guest_status(guest_id: str, current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "guest_management")
     
     guest = await db.users.find_one({"_id": oid(guest_id)})
     if not guest:
@@ -1187,8 +1227,7 @@ async def toggle_guest_status(guest_id: str, current_user: User = Depends(get_cu
 # Admin Bookings Management
 @api_router.get("/admin/bookings")
 async def get_admin_bookings(current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "bookings")
     
     # Sort by check_in date ascending
     bookings = await db.bookings.find({}).sort("check_in", 1).to_list(100)
@@ -1462,8 +1501,7 @@ async def get_user_disputes(current_user: User = Depends(get_current_user)):
 # Admin: Get all disputes
 @api_router.get("/admin/disputes")
 async def get_all_disputes(status: str = None, current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "disputes")
     
     query = {}
     if status:
@@ -1500,8 +1538,7 @@ async def get_all_disputes(status: str = None, current_user: User = Depends(get_
 # Admin: Update dispute status
 @api_router.put("/admin/disputes/{dispute_id}")
 async def update_dispute(dispute_id: str, status: str, resolution: str = None, current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "disputes")
     
     from datetime import datetime, timezone
     
@@ -1525,67 +1562,113 @@ async def update_dispute(dispute_id: str, status: str, resolution: str = None, c
 # ==================== SUB-ADMIN MANAGEMENT ====================
 
 class SubAdminCreate(BaseModel):
-    name: str
-    email: str
-    password: str
-    permissions: List[str]  # ["property_approval", "host_management", "guest_management", "payouts", "disputes"]
+    name: str = Field(min_length=2, max_length=80)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    permissions: List[str]
+
+
+class SubAdminUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=80)
+    permissions: Optional[List[str]] = None
+    is_active: Optional[bool] = None
+    password: Optional[str] = Field(default=None, min_length=8, max_length=128)  # empty = keep
+
+
+def _clean_perms(perms: List[str]) -> List[str]:
+    bad = [p for p in perms if p not in ADMIN_PERMISSIONS]
+    if bad:
+        raise HTTPException(status_code=400, detail=f"Unknown permission: {', '.join(bad)}")
+    out = list(dict.fromkeys(perms))
+    if not out:
+        raise HTTPException(status_code=400, detail="Pick at least one permission")
+    return out
+
+
+def _require_super_admin(user):
+    if user.role != "super_admin":
+        raise HTTPException(status_code=403, detail="Super Admin access required")
+
+
+def _sub_admin_query(admin_id: str) -> dict:
+    return {"role": "admin", "$or": [{"id": admin_id}, {"_id": oid(admin_id)}]}
+
+
+@api_router.get("/admin/permissions")
+async def admin_permissions(current_user: User = Depends(get_current_user)):
+    """The sections a sub-admin can be given, and what the signed-in admin has."""
+    if current_user.role not in ("super_admin", "admin"):
+        raise HTTPException(status_code=403, detail="Admin access required")
+    mine = list(ADMIN_PERMISSIONS) if current_user.role == "super_admin" else [p for p in (current_user.permissions or []) if p in ADMIN_PERMISSIONS]
+    return {"available": [{"id": k, "label": v} for k, v in ADMIN_PERMISSIONS.items()],
+            "mine": mine, "is_super_admin": current_user.role == "super_admin"}
+
 
 @api_router.get("/admin/sub-admins")
 async def get_sub_admins(current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Super Admin access required")
-    
-    sub_admins = await db.users.find({"role": "admin"}, {"_id": 0, "password": 0}).to_list(100)
-    return sub_admins
+    _require_super_admin(current_user)
+    out = []
+    async for u in db.users.find({"role": "admin"}, {"password": 0}).sort("created_at", -1):
+        u["id"] = u.get("id") or str(u["_id"])
+        u.pop("_id", None)
+        u["permissions"] = [p for p in (u.get("permissions") or []) if p in ADMIN_PERMISSIONS]
+        u["is_active"] = u.get("is_active", True) is not False
+        out.append(u)
+    return out
+
 
 @api_router.post("/admin/sub-admins")
 async def create_sub_admin(admin_data: SubAdminCreate, current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Super Admin access required")
-    
-    # Check if email exists
-    existing = await db.users.find_one({"email": admin_data.email})
-    if existing:
+    _require_super_admin(current_user)
+    email = admin_data.email.strip().lower()
+    if await db.users.find_one({"email": email}):
         raise HTTPException(status_code=400, detail="Email already registered")
-    
-    from datetime import datetime, timezone
-    
-    hashed_password = pwd_context.hash(admin_data.password)
-    
     sub_admin = {
         "id": str(uuid.uuid4()),
-        "name": admin_data.name,
-        "email": admin_data.email,
-        "password": hashed_password,
+        "name": admin_data.name.strip(),
+        "email": email,
+        "password": pwd_context.hash(admin_data.password),
         "role": "admin",
-        "permissions": admin_data.permissions,
+        "permissions": _clean_perms(admin_data.permissions),
         "is_active": True,
         "created_at": datetime.now(timezone.utc).isoformat(),
-        "created_by": str(current_user.id)
+        "created_by": str(current_user.id),
     }
-    
     await db.users.insert_one(sub_admin)
-    
     return {"message": "Sub-admin created successfully", "id": sub_admin["id"]}
+
+
+@api_router.put("/admin/sub-admins/{admin_id}")
+async def update_sub_admin(admin_id: str, data: SubAdminUpdate, current_user: User = Depends(get_current_user)):
+    _require_super_admin(current_user)
+    upd: dict = {"updated_at": datetime.now(timezone.utc).isoformat()}
+    if data.name is not None:
+        upd["name"] = data.name.strip()
+    if data.permissions is not None:
+        upd["permissions"] = _clean_perms(data.permissions)
+    if data.is_active is not None:
+        upd["is_active"] = data.is_active
+    if data.password:
+        upd["password"] = pwd_context.hash(data.password)
+    r = await db.users.update_one(_sub_admin_query(admin_id), {"$set": upd})
+    if r.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Sub-admin not found")
+    return {"message": "Sub-admin updated"}
+
 
 @api_router.delete("/admin/sub-admins/{admin_id}")
 async def delete_sub_admin(admin_id: str, current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Super Admin access required")
-    
-    result = await db.users.delete_one({"id": admin_id, "role": "admin"})
-    
+    _require_super_admin(current_user)
+    result = await db.users.delete_one(_sub_admin_query(admin_id))
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Sub-admin not found")
-    
     return {"message": "Sub-admin deleted"}
 
 # ==================== REPORTS & ANALYTICS ====================
 
 @api_router.get("/admin/reports/overview")
 async def get_reports_overview(current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "reports")
     
     from datetime import datetime, timezone, timedelta
     
@@ -1835,7 +1918,8 @@ async def get_property_availability(property_id: str, days: int = 400):
             d += timedelta(days=1)
     custom = await price_overrides(prop, today, last)
     return {"unavailable": sorted(nights), "today": today.isoformat(), "prices": custom,
-            "weekend_price": prop.get("weekend_price") or None, "price": prop.get("price_per_night")}
+            "weekend_price": prop.get("weekend_price") or None, "price": prop.get("price_per_night"),
+            "weekly_discount": prop.get("weekly_discount") or 0, "monthly_discount": prop.get("monthly_discount") or 0}
 
 # --- WebSocket Chat Endpoint ---
 @app.websocket("/ws/chat/{token}")
@@ -1950,7 +2034,7 @@ from engagement import router as engagement_router, start_engagement_jobs  # noq
 app.include_router(engagement_router)
 from mailer import router as mailer_router  # noqa: E402
 app.include_router(mailer_router)
-from host_calendar import build_router as _calendar_router, nightly_prices, price_overrides  # noqa: E402
+from host_calendar import build_router as _calendar_router, nightly_prices, price_overrides, stay_discount_percent  # noqa: E402
 app.include_router(_calendar_router(get_current_user, prop_query))
 from demo_listings import build_router as _demo_router, seed_demo_once  # noqa: E402
 app.include_router(_demo_router(get_current_user, lambda: db))
@@ -1958,6 +2042,17 @@ from growth import router as growth_router  # noqa: E402
 app.include_router(growth_router)
 from discovery import router as discovery_router  # noqa: E402
 app.include_router(discovery_router)
+from auto_payouts import router as auto_payouts_router  # noqa: E402
+app.include_router(auto_payouts_router)
+from brand import router as brand_router, warm_logo_copy  # noqa: E402
+app.include_router(brand_router)
+from auto_payouts import start_payout_jobs  # noqa: E402
+
+
+@app.on_event("startup")
+async def _brand_and_payout_jobs():
+    asyncio.create_task(warm_logo_copy())
+    await start_payout_jobs()
 app.include_router(api_router)
 
 async def _complete_finished_stays_loop():

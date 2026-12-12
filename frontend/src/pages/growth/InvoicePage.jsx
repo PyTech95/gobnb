@@ -79,8 +79,8 @@ export default function InvoicePage() {
                         <tbody>
                             {inv.lines.map((l) => (
                                 <tr key={l.label} className="border-b border-stone-100">
-                                    <td className={`py-2 ${l.kind === 'tax' ? 'pl-4 text-stone-500' : 'text-stone-800'}`}>{l.label}{l.kind === 'fee' && <span className="text-stone-400"> (SAC {inv.sac_code})</span>}</td>
-                                    <td className="py-2 text-right tabular-nums">{inr(l.amount)}</td>
+                                    <td className={`py-2 ${l.kind === 'tax' ? 'pl-4 text-stone-500' : l.kind === 'discount' ? 'text-emerald-700' : 'text-stone-800'}`}>{l.label}{l.kind === 'fee' && <span className="text-stone-400"> (SAC {inv.sac_code})</span>}</td>
+                                    <td className={`py-2 text-right tabular-nums ${l.kind === 'discount' ? 'text-emerald-700' : ''}`}>{l.amount < 0 ? `− ${inr(-l.amount)}` : inr(l.amount)}</td>
                                 </tr>
                             ))}
                             <tr className="font-semibold text-stone-900"><td className="py-3">Total paid</td><td className="py-3 text-right tabular-nums">{inr(inv.total)}</td></tr>

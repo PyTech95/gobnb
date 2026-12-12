@@ -1,12 +1,16 @@
 {
 	email {$ACME_EMAIL}
+	# Behind the shared edge proxy (SITE_SCHEME=http) keep the real visitor IP.
+	servers {
+		trusted_proxies static private_ranges
+	}
 }
 
-www.{$DOMAIN} {
+{$SITE_SCHEME:https}://www.{$DOMAIN} {
 	redir https://{$DOMAIN}{uri} permanent
 }
 
-{$DOMAIN} {
+{$SITE_SCHEME:https}://{$DOMAIN} {
 	encode zstd gzip
 	request_body /api/* {
 		max_size 20MB

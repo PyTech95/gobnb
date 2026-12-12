@@ -54,10 +54,13 @@ services:
     environment:
       DOMAIN: ${DOMAIN:-gobnb.co.in}
       ACME_EMAIL: ${ACME_EMAIL:-admin@gobnb.co.in}
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
+      # This server is shared with other sites: one edge Caddy owns ports 80/443,
+      # does HTTPS and forwards gobnb.co.in here over plain http.
+      SITE_SCHEME: http
+    networks:
+      default:
+      edge:
+        aliases: [gobnb-web]
     volumes:
       - caddy-data:/data
       - caddy-config:/config
@@ -73,6 +76,12 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - updater-state:/state
     entrypoint: ["sh", "-c", "wget -qO /tmp/u.sh https://raw.githubusercontent.com/PyTech95/gobnb/${GIT_REF:-claude/project-thread-a5av2n}/deploy/vps/auto-update.sh && exec sh /tmp/u.sh"]
+
+networks:
+  # Created once on the server: docker network create edge
+  edge:
+    external: true
+    name: edge
 
 volumes:
   updater-state:

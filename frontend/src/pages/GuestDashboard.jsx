@@ -35,7 +35,8 @@ import PropertyGridCard from '../components/features/PropertyGridCard';
 import ArrivalGuide from '../components/features/ArrivalGuide';
 import { GuestBottomNav } from '../components/MobileAppLayout';
 import { isNativeApp } from '../lib/native';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Headphones } from 'lucide-react';
+import { openSupport } from '../components/SupportWidget';
 
 
 const GuestDashboard = () => {
@@ -340,6 +341,9 @@ const GuestDashboard = () => {
                         <AccountSettings />
                         {isPhone && (
                             <div className="mt-6 space-y-3">
+                                <Button onClick={() => openSupport()} variant="outline" className="w-full h-12" data-testid="account-help">
+                                    <Headphones className="h-4 w-4 mr-2" />Help &amp; support
+                                </Button>
                                 <Button onClick={switchToHosting} variant="outline" className="w-full h-12" data-testid="switch-to-hosting-account">
                                     <Home className="h-4 w-4 mr-2" />{user?.role === 'host' ? 'Switch to hosting' : 'Become a host'}
                                 </Button>

@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { useAuth } from '../context/AuthContext';
 import { api, errorMessage } from '../lib/api';
 import { track } from '../lib/analytics';
+import { isNativeApp } from '../lib/native';
 
 const QUICK = [
     { q: 'How do refunds work?', a: 'Refunds follow the listing\'s cancellation policy (Flexible, Moderate or Strict) and reach your original payment method in 5-7 working days. You can see the exact refund before cancelling in Trips.' },
@@ -37,6 +38,11 @@ const time = (iso) => { try { return new Date(iso).toLocaleTimeString('en-IN', {
 export const openSupport = (detail = {}) => window.dispatchEvent(new CustomEvent('gobnb:support', { detail }));
 
 const HIDE_ON = ['/super-admin', '/admin', '/login', '/reset-password', '/welcome'];
+// On phones the floating button covered buttons, form fields and the tab bar on busy
+// screens. There it only shows on Home and Explore; other screens open help from their
+// own "Help & support" entry (Account, host Menu, host Today) via openSupport().
+const PHONE_BUBBLE_ON = ['/', '/explore'];
+const isPhone = () => isNativeApp || window.innerWidth < 768;
 
 const SupportWidget = () => {
     const { user } = useAuth();
@@ -94,7 +100,7 @@ const SupportWidget = () => {
     // shift sideways, and put the page back exactly where it was when the chat closes
     // (iOS left the app zoomed / shifted after typing in the chat).
     useEffect(() => {
-        if (!open || window.innerWidth >= 640) return undefined;
+        if (!open || window.innerWidth >= 640) return undefined; // eslint-disable-line
         const y = window.scrollY;
         const { body } = document;
         const prev = { position: body.style.position, top: body.style.top, left: body.style.left, right: body.style.right, overflow: body.style.overflow };
@@ -164,16 +170,17 @@ const SupportWidget = () => {
         try { await api.post(`/support/threads/${active.id}/agent`); openThread(active.id); } catch (err) { toast.error(errorMessage(err)); }
     };
 
+    const showBubble = !isPhone() || PHONE_BUBBLE_ON.includes(pathname);
     return (
         <>
-            <motion.button onClick={() => { setOpen(!open); if (!open) { setView(active && view === 'chat' ? 'chat' : 'home'); track('support_open'); } }}
+            {showBubble && <motion.button onClick={() => { setOpen(!open); if (!open) { setView(active && view === 'chat' ? 'chat' : 'home'); track('support_open'); } }}
                 whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} initial={{ scale: 0 }} animate={{ scale: 1 }}
                 className={`fixed z-40 right-3 md:right-6 bottom-[5.5rem] md:bottom-6 h-12 w-12 justify-center sm:w-auto sm:h-14 sm:justify-start sm:pl-4 sm:pr-5 rounded-full shadow-xl bg-stone-900 text-white flex items-center gap-2 ${open ? 'hidden sm:flex' : ''}`}
                 aria-label="Help and support" data-testid="support-button" style={{ marginBottom: 'env(safe-area-inset-bottom)' }}>
                 {open ? <X className="h-5 w-5" /> : <MessageCircle className="h-5 w-5" />}
                 <span className="text-sm font-semibold hidden sm:inline">{open ? 'Close' : 'Help'}</span>
                 {unread > 0 && !open && <span className="absolute -top-1 -right-1 h-5 min-w-5 px-1 rounded-full bg-primary text-[11px] font-bold flex items-center justify-center">{unread}</span>}
-            </motion.button>
+            </motion.button>}
 
             <AnimatePresence>
                 {open && (

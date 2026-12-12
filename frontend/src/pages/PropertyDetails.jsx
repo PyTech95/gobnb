@@ -547,7 +547,7 @@ const PropertyDetails = () => {
                             <h2 className="text-xl font-semibold mb-5">Where you'll be</h2>
                             <div className="bg-stone-100 rounded-2xl h-[260px] md:h-[320px] overflow-hidden mb-4">
                                 <iframe title="Map" className="w-full h-full border-0" loading="lazy" referrerPolicy="no-referrer-when-downgrade"
-                                    src={`https://maps.google.com/maps?q=${encodeURIComponent(property.location || '')}&z=13&output=embed`} />
+                                    src={`https://maps.google.com/maps?q=${encodeURIComponent(property.latitude != null && property.longitude != null ? `${property.latitude},${property.longitude}` : (property.location || ''))}&z=${property.latitude != null ? 15 : 13}&output=embed`} />
                             </div>
                             <div className="flex items-center justify-between gap-3">
                                 <p className="font-medium text-stone-800 flex items-center gap-2"><MapPin className="h-4 w-4" />{property.location}</p>

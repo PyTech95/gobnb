@@ -12,6 +12,9 @@ import Step3Photos from './propertySteps/Step3Photos';
 import Step4Pricing from './propertySteps/Step4Pricing';
 import Step5Rules from './propertySteps/Step5Rules';
 import Step6Verification from './propertySteps/Step6Verification';
+import { REQUIRED_DOC_TYPES } from '../../components/host/HostDocuments';
+
+const DOC_NAMES = { id_proof: 'Government photo ID', address_proof: 'Address proof', ownership_proof: 'Property ownership proof' };
 import Step7OTASync from './propertySteps/Step7OTASync';
 import Step0Import from './propertySteps/Step0Import';
 import { api } from '../../lib/api';
@@ -19,6 +22,13 @@ import { track } from '../../lib/analytics';
 import SuccessPage from './propertySteps/SuccessPage';
 import { BACKEND_URL } from '../../lib/config';
 import { handleSessionExpired } from '../../lib/api';
+
+// Both coordinates, valid, or nothing (the map pin is optional).
+const geoPoint = (lat, lng) => {
+    const a = parseFloat(lat), b = parseFloat(lng);
+    if (!Number.isFinite(a) || !Number.isFinite(b) || Math.abs(a) > 90 || Math.abs(b) > 180) return null;
+    return { latitude: a, longitude: b };
+};
 
 const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
     const [currentStep, setCurrentStep] = useState(1);
@@ -40,14 +50,14 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
         has_parking: editProperty.has_parking || false,
         bed_types: editProperty.bed_types || [],
         amenities: editProperty.amenities || [],
-        address: '',
-        city: '',
-        state: '',
-        pincode: '',
+        address: editProperty.address || '',
+        city: editProperty.city || '',
+        state: editProperty.state || '',
+        pincode: editProperty.pincode || '',
         country: 'India',
-        latitude: '',
-        longitude: '',
-        landmark: '',
+        latitude: editProperty.latitude ?? '',
+        longitude: editProperty.longitude ?? '',
+        landmark: editProperty.landmark || '',
         images: editProperty.images || [],
         cover_image_index: 0,
         video_url: '',
@@ -228,7 +238,11 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
                     toast.error('Pincode must be 6 digits');
                     return false;
                 }
-                // Latitude/longitude are optional - will be added later
+                // Map pin is optional; if typed by hand it must be a real point
+                if ((formData.latitude !== '' || formData.longitude !== '') && !geoPoint(formData.latitude, formData.longitude)) {
+                    toast.error('Please set the pin on the map (latitude/longitude look wrong)');
+                    return false;
+                }
                 return true;
             case 'photos':
                 if (formData.images.length < 1) {
@@ -258,7 +272,14 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
                 }
                 return true;
             case 'verification':
-                // Document upload is optional for now (backend file upload not implemented yet)
+                {
+                    const have = formData.uploaded_doc_types || [];
+                    const missing = REQUIRED_DOC_TYPES.filter((t) => !have.includes(t)).map((t) => DOC_NAMES[t]);
+                    if (missing.length) {
+                        toast.error(`Please upload: ${missing.join(', ')}`);
+                        return false;
+                    }
+                }
                 if (!formData.confirmation_checked || !formData.accuracy_checked) {
                     toast.error('Please confirm the required checkboxes');
                     return false;
@@ -288,6 +309,12 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
                 description: formData.description,
                 location: `${formData.address}, ${formData.city}, ${formData.state}, ${formData.country} - ${formData.pincode}`,
                 property_type: formData.property_type,
+                address: formData.address || null,
+                city: formData.city || null,
+                state: formData.state || null,
+                pincode: formData.pincode || null,
+                landmark: formData.landmark || null,
+                ...(geoPoint(formData.latitude, formData.longitude) || {}),
                 price_per_night: parseFloat(formData.price_per_night),
                 weekend_price: parseFloat(formData.weekend_price) || null,
                 weekly_discount: Math.min(90, Math.max(0, parseFloat(formData.weekly_discount) || 0)),

@@ -6,7 +6,8 @@ export const isInstantBook = (p) => Boolean(p?.instant_book);
 
 // Google Maps link for a listing's address (no API key needed).
 export const mapsUrl = (p) =>
-  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([p?.title, p?.location].filter(Boolean).join(', '))}`;
+  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+    p?.latitude != null && p?.longitude != null ? `${p.latitude},${p.longitude}` : [p?.title, p?.location].filter(Boolean).join(', '))}`;
 
 // WhatsApp share link with the listing URL (most Indian guests share stays on WhatsApp).
 export const whatsappShareUrl = (title, url) =>

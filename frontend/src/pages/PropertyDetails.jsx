@@ -27,6 +27,7 @@ import ReviewsSection from '../components/features/ReviewsSection';
 import ReportDialog from '../components/safety/ReportDialog';
 import { LOGO_URL } from '../lib/brand';
 import DestinationGuide from '../components/perks/DestinationGuide';
+import FlexibleDates from '../components/perks/FlexibleDates';
 import { ListingOfferHint } from '../components/perks/HomePerks';
 import { addRecentlyViewed, bestOfferFor, fetchOffers } from '../lib/perks';
 import { useT } from '../lib/i18n';
@@ -120,6 +121,11 @@ function BookingPanel({ offer, property, nightsTotal = 0, discountPercent = 0, d
                     <div className="flex justify-between"><span>GoBnB service fee ({feePercent}%)</span><span>{formatINR(serviceFee)}</span></div>
                     <div className="flex justify-between font-bold text-stone-900 pt-3 border-t border-stone-200"><span>Total (INR)</span><span>{formatINR(total)}</span></div>
                 </div>
+            )}
+            {nights > 0 && (
+                <FlexibleDates checkIn={checkIn} nights={nights} unavailable={unavailable} currentTotal={nightsTotal}
+                    priceOf={(k) => { const d = new Date(`${k}T00:00:00`); const wk = property.weekend_price && (d.getDay() === 5 || d.getDay() === 6) ? property.weekend_price : null; return nightPrices[k] ?? wk ?? property.price_per_night; }}
+                    onPick={(a, b) => { setCheckIn(a); setCheckOut(b); }} />
             )}
             <ListingOfferHint offer={offer} />
         </div>

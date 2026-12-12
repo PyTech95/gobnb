@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from server import db, oid  # noqa: E402  (server is fully loaded when this is imported)
+from ai_pricing import ai_prices, is_on as ai_is_on  # noqa: E402
 
 router = APIRouter(prefix="/api")
 
@@ -46,8 +47,8 @@ def base_price_for(prop: dict, d: date) -> float:
 
 
 def _ids(prop: dict) -> List[str]:
-    pid = str(prop["_id"])
-    return list({pid, str(prop.get("id") or pid)})
+    pid = str(prop.get("_id") or prop.get("id") or "")
+    return [x for x in {pid, str(prop.get("id") or pid)} if x]
 
 
 async def price_overrides(prop: dict, start: date, end: date) -> dict:
@@ -76,10 +77,19 @@ async def nightly_prices(prop: dict, check_in: date, nights: int) -> List[float]
     """Price of each night of a stay: host's price for that date, else weekend price, else base."""
     end = check_in + timedelta(days=nights)
     custom = await price_overrides(prop, check_in, end)
+    smart = {}
+    if ai_is_on(prop):
+        smart = await ai_prices(prop, check_in, end)
     out = []
     for i in range(nights):
         d = check_in + timedelta(days=i)
-        out.append(custom.get(d.isoformat(), base_price_for(prop, d)))
+        key = d.isoformat()
+        if key in custom:
+            out.append(custom[key])
+        elif key in smart:
+            out.append(smart[key]["price"])
+        else:
+            out.append(base_price_for(prop, d))
     return out
 
 
@@ -153,18 +163,25 @@ def build_router(get_current_user, prop_query):
                 d += timedelta(days=1)
 
         custom = await price_overrides(prop, first, last)
+        smart = await ai_prices(prop, first, last) if ai_is_on(prop) else {}
         out = []
         d = first
         while d < last:
             key = d.isoformat()
+            ai = smart.get(key) if key not in custom else None
             row = {"date": key, "status": "free", "past": d < today,
-                   "price": custom.get(key, base_price_for(prop, d)), "custom_price": key in custom}
+                   "price": custom.get(key, ai["price"] if ai else base_price_for(prop, d)), "custom_price": key in custom}
+            if ai:
+                row["ai"] = {"percent": ai["percent"], "note": ai["note"]}
             row.update(nights.get(key, {}))
             out.append(row)
             d += timedelta(days=1)
         return {
             "property": {"id": str(prop.get("id") or prop["_id"]), "title": prop.get("title"),
-                         "price": prop.get("price_per_night"), "weekend_price": prop.get("weekend_price")},
+                         "price": prop.get("price_per_night"), "weekend_price": prop.get("weekend_price"),
+                         "location": prop.get("location"),
+                         "ai_pricing": bool(prop.get("ai_pricing")), "ai_min_price": prop.get("ai_min_price"),
+                         "ai_max_price": prop.get("ai_max_price")},
             "today": today.isoformat(), "days": out, "bookings": bookings,
         }
 

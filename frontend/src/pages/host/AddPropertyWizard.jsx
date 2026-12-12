@@ -68,6 +68,11 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
         seasonal_pricing: [],
         weekly_discount: editProperty.weekly_discount ?? '',
         monthly_discount: editProperty.monthly_discount ?? '',
+        ai_pricing: !!editProperty.ai_pricing,
+        ai_min_price: editProperty.ai_min_price ?? '',
+        ai_max_price: editProperty.ai_max_price ?? '',
+        _edit_id: editProperty.id || editProperty._id || '',
+        _edit_location: editProperty.location || '',
         check_in_time: '14:00',
         check_out_time: '11:00',
         smoking_allowed: false,
@@ -121,6 +126,9 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
         seasonal_pricing: [],
         weekly_discount: '',
         monthly_discount: '',
+        ai_pricing: false,
+        ai_min_price: '',
+        ai_max_price: '',
         
         // Step 5
         check_in_time: '14:00',
@@ -247,6 +255,15 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
                     toast.error('Base price is required and must be greater than 0');
                     return false;
                 }
+                if (formData.ai_pricing) {
+                    const base = Number(formData.price_per_night);
+                    const lo = Number(formData.ai_min_price) || 0;
+                    const hi = Number(formData.ai_max_price) || 0;
+                    if ((lo && (lo < 100 || lo > base)) || (hi && hi < base)) {
+                        toast.error('AI Pricing: minimum must be ₹100 or more and not above your price; maximum must not be below your price');
+                        return false;
+                    }
+                }
                 return true;
             case 'rules':
                 if (!formData.check_in_time || !formData.check_out_time) {
@@ -302,6 +319,9 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
                 weekend_price: parseFloat(formData.weekend_price) || null,
                 weekly_discount: Math.min(90, Math.max(0, parseFloat(formData.weekly_discount) || 0)),
                 monthly_discount: Math.min(90, Math.max(0, parseFloat(formData.monthly_discount) || 0)),
+                ai_pricing: !!formData.ai_pricing,
+                ai_min_price: formData.ai_pricing ? (parseFloat(formData.ai_min_price) || null) : null,
+                ai_max_price: formData.ai_pricing ? (parseFloat(formData.ai_max_price) || null) : null,
                 images: formData.images,
                 amenities: formData.amenities,
                 max_guests: parseInt(formData.max_guests),

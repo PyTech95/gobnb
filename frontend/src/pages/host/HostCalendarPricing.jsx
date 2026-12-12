@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { API } from '../../lib/config';
+import AiPricingBox from '../../components/host/AiPricingBox';
 
 /*
  * Host calendar: every night of a listing at a glance, saved on the server.
@@ -43,6 +44,51 @@ function Legend() {
             {item(STYLE.blocked, 'Blocked by you')}
             {item(STYLE.other_site, 'Booked on another site')}
             <span className="flex items-center gap-1.5"><span className="text-orange-600 font-semibold">₹</span>Your special price</span>
+            <span className="flex items-center gap-1.5"><span className="text-emerald-700 font-semibold">▲%</span>AI Pricing change (tap a date for the reason)</span>
+        </div>
+    );
+}
+
+function AiPricingPanel({ pid, property, onSaved }) {
+    const [value, setValue] = useState({ ai_pricing: false, ai_min_price: '', ai_max_price: '' });
+    const [saving, setSaving] = useState(false);
+    useEffect(() => {
+        if (property) setValue({ ai_pricing: !!property.ai_pricing, ai_min_price: property.ai_min_price ?? '', ai_max_price: property.ai_max_price ?? '' });
+    }, [property]);
+    if (!property) return null;
+    const dirty = !!value.ai_pricing !== !!property.ai_pricing
+        || String(value.ai_min_price ?? '') !== String(property.ai_min_price ?? '')
+        || String(value.ai_max_price ?? '') !== String(property.ai_max_price ?? '');
+    const save = async (next = value) => {
+        setSaving(true);
+        try {
+            await axios.put(`${API}/host/ai-pricing/${pid}`, {
+                enabled: !!next.ai_pricing,
+                ai_min_price: next.ai_pricing ? (Number(next.ai_min_price) || null) : null,
+                ai_max_price: next.ai_pricing ? (Number(next.ai_max_price) || null) : null,
+            }, auth());
+            toast.success(next.ai_pricing ? 'GoBnB AI Pricing is on. Your prices now follow demand.' : 'GoBnB AI Pricing is off. Your normal prices are back.');
+            onSaved();
+        } catch (e) {
+            toast.error(e.response?.data?.detail || 'Could not save');
+        } finally { setSaving(false); }
+    };
+    return (
+        <div className="mb-5" data-testid="calendar-ai-pricing">
+            <AiPricingBox price={property.price} weekendPrice={property.weekend_price} location={property.location} propertyId={pid}
+                value={value} onChange={(part) => {
+                    const next = { ...value, ...part };
+                    setValue(next);
+                    // Turning it off needs no other input: save at once
+                    if ('ai_pricing' in part && !part.ai_pricing && property.ai_pricing) save(next);
+                }} />
+            {dirty && value.ai_pricing && (
+                <div className="mt-2 flex justify-end">
+                    <Button onClick={() => save()} disabled={saving} className="rounded-xl" data-testid="ai-pricing-save">
+                        {saving ? 'Saving…' : property.ai_pricing ? 'Save price limits' : 'Turn on AI Pricing'}
+                    </Button>
+                </div>
+            )}
         </div>
     );
 }
@@ -177,6 +223,8 @@ export default function HostCalendarPricing({ aboveTabBar = false }) {
                 ))}
             </div>
 
+            {pid && <AiPricingPanel pid={pid} property={data?.property} onSaved={load} />}
+
             <div className="flex flex-col lg:flex-row gap-5">
                 <div className="flex-1 min-w-0 rounded-2xl border border-stone-200 bg-white p-3 md:p-5">
                     <div className="flex items-center justify-between mb-3">
@@ -202,8 +250,13 @@ export default function HostCalendarPricing({ aboveTabBar = false }) {
                                         ${isSel ? 'ring-2 ring-stone-900 ring-offset-1' : ''} ${d.date === today ? 'outline outline-2 outline-orange-500' : ''}`}>
                                     <span className={`block text-xs md:text-sm font-semibold ${d.status === 'blocked' ? 'line-through text-stone-500' : ''}`}>{parse(d.date).getDate()}</span>
                                     {d.status === 'free' || d.status === 'blocked' ? (
-                                        <span className={`block text-[10px] md:text-xs mt-0.5 ${d.custom_price ? 'text-orange-600 font-semibold' : 'text-stone-500'}`}>{inr(d.price)}</span>
+                                        <span className={`block text-[10px] md:text-xs mt-0.5 ${d.custom_price ? 'text-orange-600 font-semibold' : 'text-stone-500'}`} title={d.ai?.note || undefined}>{inr(d.price)}</span>
                                     ) : null}
+                                    {d.ai && d.ai.percent !== 0 && !d.past && (d.status === 'free' || d.status === 'blocked') && (
+                                        <span className={`block text-[9px] md:text-[11px] font-semibold leading-tight ${d.ai.percent > 0 ? 'text-emerald-700' : 'text-amber-700'}`} title={d.ai.note}>
+                                            {d.ai.percent > 0 ? '▲' : '▼'}{Math.abs(d.ai.percent)}%
+                                        </span>
+                                    )}
                                     {d.status === 'blocked' && <Lock className="absolute top-1 right-1 w-3 h-3 text-stone-500" />}
                                     {b && firstNight && (
                                         <span className={`block truncate text-[10px] md:text-xs font-medium mt-0.5 ${d.status === 'request' ? 'text-amber-800' : 'text-emerald-800'}`}>
@@ -235,6 +288,9 @@ export default function HostCalendarPricing({ aboveTabBar = false }) {
                                     <div>
                                         <p className="font-semibold" data-testid="calendar-selection">{selNights} night{selNights > 1 ? 's' : ''} selected</p>
                                         <p className="text-sm text-stone-500">{niceDate(selected[0])}{selNights > 1 ? ` to ${niceDate(selected[selNights - 1])}` : ''}{!sel.end ? ' · tap the last night to add more' : ''}</p>
+                                        {selected.slice(0, 3).filter((x) => byDate[x]?.ai).map((x) => (
+                                            <p key={x} className="text-xs text-primary mt-1" data-testid="calendar-ai-note">✨ {niceDate(x)} · {inr(byDate[x].price)}: {byDate[x].ai.note}</p>
+                                        ))}
                                     </div>
                                     <button type="button" onClick={() => setSel({ start: null, end: null })} className="p-1.5 rounded-full hover:bg-stone-100" aria-label="Clear selection"><X className="w-4 h-4" /></button>
                                 </div>

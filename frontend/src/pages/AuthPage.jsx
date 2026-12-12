@@ -103,9 +103,8 @@ const OtpForm = ({ role, onDone }) => {
 };
 
 export const homeFor = (role) =>
-    role === 'super_admin' ? '/super-admin'
+    role === 'super_admin' || role === 'admin' ? '/super-admin'
         : role === 'host' ? '/host/dashboard'
-        : role === 'admin' ? '/admin/dashboard'
         : '/dashboard';
 
 const PasswordInput = ({ id, value, onChange, autoComplete, placeholder }) => {

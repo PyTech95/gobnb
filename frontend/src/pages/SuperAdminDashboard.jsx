@@ -19,7 +19,7 @@ import PayoutManagement from './admin/PayoutManagement';
 import RefundManagement from './admin/RefundManagement';
 import OTASync from './admin/OTASync';
 import ChatDisputes from './admin/ChatDisputes';
-import SubAdminRoles from './admin/SubAdminRoles';
+import SubAdminManagement from './admin/SubAdminManagement';
 import ReportsAnalytics from './admin/ReportsAnalytics';
 import NotificationTemplates from './admin/NotificationTemplates';
 import SystemSettings from './admin/SystemSettings';
@@ -27,6 +27,15 @@ import SupportInbox from './admin/SupportInbox';
 import DocumentReview from './admin/DocumentReview';
 import VisitorAnalytics from './admin/VisitorAnalytics';
 import { LOGO_URL } from '../lib/brand';
+import { canSee, isAdminUser } from '../lib/adminAccess';
+
+const NoAccess = () => (
+    <div className="p-10 text-center text-stone-500">
+        <Shield className="h-12 w-12 mx-auto mb-3 opacity-30" />
+        <p className="font-semibold text-stone-800">No sections are given to your account yet</p>
+        <p className="text-sm mt-1">Ask the super admin to give you access.</p>
+    </div>
+);
 
 const SuperAdminDashboard = () => {
     const { user, logout } = useAuth();
@@ -35,12 +44,13 @@ const SuperAdminDashboard = () => {
     const [params] = useSearchParams();
     const [activeModule, setActiveModule] = useState(params.get('tab') || 'dashboard');
 
-    if (user?.role !== 'super_admin') {
+    if (!isAdminUser(user)) {
         navigate('/');
         return null;
     }
+    const isSuper = user.role === 'super_admin';
 
-    const menuItems = [
+    const allMenuItems = [
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'properties', label: 'Properties', icon: Home },
         { id: 'hosts', label: 'Hosts', icon: UserCheck },
@@ -58,9 +68,12 @@ const SuperAdminDashboard = () => {
         { id: 'notifications', label: 'Notifications', icon: Bell },
         { id: 'settings', label: 'System Settings', icon: Settings },
     ];
+    const menuItems = allMenuItems.filter((m) => canSee(user, m.id));
+    const current = canSee(user, activeModule) ? activeModule : menuItems[0]?.id;
 
     const renderContent = () => {
-        switch(activeModule) {
+        if (!current) return <NoAccess />;
+        switch(current) {
             case 'dashboard': return <DashboardOverview />;
             case 'properties': return <PropertyApproval />;
             case 'hosts': return <HostManagement />;
@@ -73,7 +86,7 @@ const SuperAdminDashboard = () => {
             case 'verification': return <DocumentReview />;
             case 'visitors': return <VisitorAnalytics />;
             case 'chats': return <ChatDisputes />;
-            case 'sub-admins': return <SubAdminRoles />;
+            case 'sub-admins': return <SubAdminManagement />;
             case 'reports': return <ReportsAnalytics />;
             case 'notifications': return <NotificationTemplates />;
             case 'settings': return <SystemSettings />;
@@ -95,7 +108,7 @@ const SuperAdminDashboard = () => {
                                 className="h-14 w-auto object-contain"
                             />
                             <div>
-                                <div className="font-bold text-stone-900">Super Admin</div>
+                                <div className="font-bold text-stone-900">{isSuper ? 'Super Admin' : 'Admin'}</div>
                                 <div className="text-xs text-stone-500">Platform Control</div>
                             </div>
                         </div>
@@ -114,7 +127,7 @@ const SuperAdminDashboard = () => {
                 <nav className="flex-1 overflow-y-auto py-4">
                     {menuItems.map(item => {
                         const Icon = item.icon;
-                        const isActive = activeModule === item.id;
+                        const isActive = current === item.id;
                         return (
                             <button
                                 key={item.id}

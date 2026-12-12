@@ -41,8 +41,8 @@ const Navbar = () => {
                     <div className="flex items-center gap-6">
                         {user ? (
                             <>
-                                {user.role === 'super_admin' && (
-                                    <Link to="/super-admin" className="text-sm font-medium text-stone-600 hover:text-primary transition-colors hidden sm:block">Super Admin</Link>
+                                {['super_admin', 'admin'].includes(user.role) && (
+                                    <Link to="/super-admin" className="text-sm font-medium text-stone-600 hover:text-primary transition-colors hidden sm:block">{user.role === 'admin' ? 'Admin' : 'Super Admin'}</Link>
                                 )}
 
                                 <DropdownMenu>

@@ -77,7 +77,7 @@ const LandingPage = () => {
                             {!user && <Link to="/login" className="hidden md:block text-sm font-semibold hover:bg-stone-100 px-4 py-2 rounded-full" data-testid="header-login">Log in</Link>}
                             {user && <NotificationBell />}
                             <Link 
-                                to={user ? (user.role === 'host' ? '/host/dashboard' : user.role === 'super_admin' ? '/super-admin' : '/dashboard') : '/login'}
+                                to={user ? (user.role === 'host' ? '/host/dashboard' : ['super_admin', 'admin'].includes(user.role) ? '/super-admin' : '/dashboard') : '/login'}
                                 className="flex items-center gap-2 border border-stone-300 rounded-full p-1 pl-3 hover:shadow-md transition-shadow"
                             >
                                 <Menu className="h-4 w-4" />

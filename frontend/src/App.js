@@ -11,7 +11,6 @@ import ResetPasswordPage from './pages/ResetPasswordPage';
 import LegalPage from './pages/LegalPage';
 import NewHostDashboard from './pages/NewHostDashboard';
 import GuestDashboard from './pages/GuestDashboard';
-import AdminDashboard from './pages/AdminDashboard';
 import SuperAdminDashboard from './pages/SuperAdminDashboard';
 import PropertyDetails from './pages/PropertyDetails';
 import HostLandingPage from './pages/HostLandingPage';
@@ -140,7 +139,7 @@ function AppRoutes() {
     <Routes>
       {/* Super Admin Routes - Full Dashboard without Navbar/Footer */}
       <Route path="/super-admin/*" element={
-          <ProtectedRoute allowedRoles={['super_admin']}>
+          <ProtectedRoute allowedRoles={['super_admin', 'admin']}>
               <ResponsiveSuperAdminDashboard />
           </ProtectedRoute>
       } />
@@ -233,11 +232,7 @@ function AppRoutes() {
             <Layout>
               <Routes>
                 {/* Admin Routes */}
-                <Route path="/admin/dashboard" element={
-                    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
-                        <AdminDashboard />
-                    </ProtectedRoute>
-                } />
+                <Route path="/admin/dashboard" element={<Navigate to="/super-admin" replace />} />
                 
                 {/* Fallback */}
                 <Route path="*" element={<Navigate to="/" />} />

@@ -4,7 +4,7 @@ import { CheckCircle, Home, Plus } from 'lucide-react';
 
 const SuccessPage = ({ onClose, onAddAnother }) => {
     return (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/50 z-[70] flex items-center justify-center p-4">
             <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-8 text-center">
                 <div className="mb-6">
                     <div className="mx-auto w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4">

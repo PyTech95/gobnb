@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { ChevronLeft, ChevronRight, Check } from 'lucide-react';
@@ -352,17 +353,19 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
     const progress = (currentStep / steps.length) * 100;
 
     if (isSubmitted) {
-        return <SuccessPage onClose={onClose} onAddAnother={() => { setIsSubmitted(false); setCurrentStep(1); localStorage.removeItem('propertyDraft'); setFormData(blankForm.current); }} />;
+        return createPortal(<SuccessPage onClose={onClose} onAddAnother={() => { setIsSubmitted(false); setCurrentStep(1); localStorage.removeItem('propertyDraft'); setFormData(blankForm.current); }} />, document.body);
     }
 
     const CurrentStepComponent = steps[currentStep - 1].component;
 
-    return (
-        <div className="fixed inset-0 bg-black/50 z-50 overflow-y-auto">
-            <div className="min-h-screen py-8 px-4">
-                <div className="max-w-4xl mx-auto bg-white rounded-2xl shadow-2xl">
+    // Rendered on <body> above everything (the phone app's fixed header and bottom
+    // tab bar used to cover the wizard's Next / Submit buttons).
+    return createPortal(
+        <div className="fixed inset-0 bg-black/50 z-[70] overflow-y-auto" data-testid="add-property-wizard">
+            <div className="min-h-screen sm:py-8 sm:px-4">
+                <div className="max-w-4xl mx-auto bg-white min-h-screen sm:min-h-0 sm:rounded-2xl shadow-2xl safe-area-top safe-area-bottom">
                     {/* Header */}
-                    <div className="border-b border-stone-200 p-6">
+                    <div className="border-b border-stone-200 p-4 sm:p-6">
                         <div className="flex justify-between items-center mb-4">
                             <div>
                                 <h2 className="text-2xl font-bold text-stone-900">
@@ -400,13 +403,13 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
                     </div>
 
                     {/* Step Content */}
-                    <div className="p-6">
+                    <div className="p-4 sm:p-6">
                         <h3 className="text-xl font-bold text-stone-900 mb-4">{steps[currentStep - 1].title}</h3>
                         <CurrentStepComponent formData={formData} updateFormData={updateFormData} onSkip={() => setCurrentStep(2)} />
                     </div>
 
                     {/* Footer Navigation */}
-                    <div className="border-t border-stone-200 p-6 flex justify-between">
+                    <div className="sticky bottom-0 bg-white border-t border-stone-200 p-4 sm:p-6 flex justify-between sm:rounded-b-2xl">
                         <Button
                             variant="outline"
                             onClick={handleBack}
@@ -433,7 +436,8 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
                     </div>
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 };
 

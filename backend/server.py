@@ -130,6 +130,14 @@ class PropertyCreate(BaseModel):
     title: str
     description: str
     location: str
+    # Map pin and address parts from the host wizard (so "Edit" can fill them back in)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    address: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    pincode: Optional[str] = None
+    landmark: Optional[str] = None
     property_type: str = "Homestay" # Resort, Homestay, Boutique Homestay, Studio Apartment, Villa
     price_per_night: float
     weekend_price: Optional[float] = None
@@ -189,6 +197,14 @@ class Property(BaseModel):
     title: str
     description: str
     location: str
+    # Map pin and address parts from the host wizard (so "Edit" can fill them back in)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    address: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    pincode: Optional[str] = None
+    landmark: Optional[str] = None
     price_per_night: float
     weekend_price: Optional[float] = None
     # Long-stay discounts in % (7+ nights = weekly, 28+ nights = monthly)
@@ -2106,6 +2122,8 @@ app.include_router(brand_router)
 from auto_payouts import start_payout_jobs  # noqa: E402
 from safety import router as safety_router  # noqa: E402
 app.include_router(safety_router)
+from geo import router as geo_router  # noqa: E402
+app.include_router(geo_router)
 
 
 @app.on_event("startup")

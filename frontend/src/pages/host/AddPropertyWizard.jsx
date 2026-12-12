@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { ChevronLeft, ChevronRight, Check } from 'lucide-react';
@@ -12,8 +13,12 @@ import Step4Pricing from './propertySteps/Step4Pricing';
 import Step5Rules from './propertySteps/Step5Rules';
 import Step6Verification from './propertySteps/Step6Verification';
 import Step7OTASync from './propertySteps/Step7OTASync';
+import Step0Import from './propertySteps/Step0Import';
+import { api } from '../../lib/api';
+import { track } from '../../lib/analytics';
 import SuccessPage from './propertySteps/SuccessPage';
 import { BACKEND_URL } from '../../lib/config';
+import { handleSessionExpired } from '../../lib/api';
 
 const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
     const [currentStep, setCurrentStep] = useState(1);
@@ -47,12 +52,12 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
         cover_image_index: 0,
         video_url: '',
         price_per_night: editProperty.price_per_night || '',
-        weekend_price: '',
+        weekend_price: editProperty.weekend_price || '',
         cleaning_fee: '',
         extra_guest_charge: '',
         seasonal_pricing: [],
-        weekly_discount: '',
-        monthly_discount: '',
+        weekly_discount: editProperty.weekly_discount ?? '',
+        monthly_discount: editProperty.monthly_discount ?? '',
         check_in_time: '14:00',
         check_out_time: '11:00',
         smoking_allowed: false,
@@ -131,16 +136,34 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
     
     const [isSubmitted, setIsSubmitted] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const blankForm = useRef(null);
+    if (!blankForm.current) blankForm.current = formData;
 
     const steps = [
-        { number: 1, title: 'Basic Information', component: Step1BasicInfo },
-        { number: 2, title: 'Location', component: Step2Location },
-        { number: 3, title: 'Photos & Media', component: Step3Photos },
-        { number: 4, title: 'Pricing & Discounts', component: Step4Pricing },
-        { number: 5, title: 'Rules & Check-in', component: Step5Rules },
-        { number: 6, title: 'Verification', component: Step6Verification },
-        { number: 7, title: 'OTA Sync', component: Step7OTASync }
-    ];
+        !isEditMode && { key: 'import', title: 'Import listing', component: Step0Import },
+        { key: 'basic', title: 'Basic Information', component: Step1BasicInfo },
+        { key: 'location', title: 'Location', component: Step2Location },
+        { key: 'photos', title: 'Photos & Media', component: Step3Photos },
+        { key: 'pricing', title: 'Pricing & Discounts', component: Step4Pricing },
+        { key: 'rules', title: 'Rules & Check-in', component: Step5Rules },
+        { key: 'verification', title: 'Verification', component: Step6Verification },
+        { key: 'sync', title: 'Calendar Sync', component: Step7OTASync }
+    ].filter(Boolean).map((st, i) => ({ ...st, number: i + 1 }));
+    const stepKey = steps[currentStep - 1]?.key;
+    useEffect(() => { if (!isEditMode) track('host_listing_start'); }, [isEditMode]);
+
+    // Bring back an unfinished listing (e.g. after the session expired and the host signed in again)
+    useEffect(() => {
+        if (isEditMode) return;
+        try {
+            const draft = JSON.parse(localStorage.getItem('propertyDraft') || 'null');
+            if (draft && (draft.title || (draft.images || []).length)) {
+                setFormData((prev) => ({ ...prev, ...draft }));
+                toast.info('Your saved listing draft was restored');
+            }
+        } catch { /* ignore a broken draft */ }
+        // eslint-disable-next-line
+    }, []);
 
     // Auto-save draft every 30 seconds
     useEffect(() => {
@@ -167,8 +190,10 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
     };
 
     const validateCurrentStep = () => {
-        switch(currentStep) {
-            case 1:
+        switch(stepKey) {
+            case 'import':
+                return true;
+            case 'basic':
                 if (!formData.title || formData.title.length < 3) {
                     toast.error('Property title is required');
                     return false;
@@ -186,39 +211,43 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
                     return false;
                 }
                 return true;
-            case 2:
+            case 'location':
                 if (!formData.address || !formData.city || !formData.state || !formData.pincode) {
                     toast.error('Address, city, state, and pincode are required');
                     return false;
                 }
+                if (!/^\d{6}$/.test(String(formData.pincode).trim())) {
+                    toast.error('Pincode must be 6 digits');
+                    return false;
+                }
                 // Latitude/longitude are optional - will be added later
                 return true;
-            case 3:
+            case 'photos':
                 if (formData.images.length < 1) {
                     toast.error('Please upload at least 1 photo');
                     return false;
                 }
                 return true;
-            case 4:
+            case 'pricing':
                 if (!formData.price_per_night || formData.price_per_night <= 0) {
                     toast.error('Base price is required and must be greater than 0');
                     return false;
                 }
                 return true;
-            case 5:
+            case 'rules':
                 if (!formData.check_in_time || !formData.check_out_time) {
                     toast.error('Check-in and check-out times are required');
                     return false;
                 }
                 return true;
-            case 6:
+            case 'verification':
                 // Document upload is optional for now (backend file upload not implemented yet)
                 if (!formData.confirmation_checked || !formData.accuracy_checked) {
                     toast.error('Please confirm the required checkboxes');
                     return false;
                 }
                 return true;
-            case 7:
+            case 'sync':
                 // OTA sync is optional
                 return true;
             default:
@@ -243,6 +272,9 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
                 location: `${formData.address}, ${formData.city}, ${formData.state}, ${formData.country} - ${formData.pincode}`,
                 property_type: formData.property_type,
                 price_per_night: parseFloat(formData.price_per_night),
+                weekend_price: parseFloat(formData.weekend_price) || null,
+                weekly_discount: Math.min(90, Math.max(0, parseFloat(formData.weekly_discount) || 0)),
+                monthly_discount: Math.min(90, Math.max(0, parseFloat(formData.monthly_discount) || 0)),
                 images: formData.images,
                 amenities: formData.amenities,
                 max_guests: parseInt(formData.max_guests),
@@ -253,7 +285,13 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
                 lift_available: formData.lift_available || 'no',
                 kitchen_type: formData.kitchen_type || 'shared',
                 has_terrace: formData.has_terrace || false,
-                has_parking: formData.has_parking || false
+                has_parking: formData.has_parking || false,
+                check_in_time: formData.check_in_time || '14:00',
+                check_out_time: formData.check_out_time || '11:00',
+                pets_allowed: !!formData.pets_allowed,
+                smoking_allowed: !!formData.smoking_allowed,
+                parties_allowed: !!formData.parties_allowed,
+                ...(formData.additional_rules ? { custom_rules: String(formData.additional_rules).split('\n').map((r) => r.trim()).filter(Boolean) } : {}),
             };
 
             const url = isEditMode 
@@ -269,12 +307,29 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
                 body: JSON.stringify(propertyData)
             });
 
+            if (response.status === 401) {
+                // Draft is kept in localStorage, so nothing is lost after signing in again.
+                localStorage.setItem('propertyDraft', JSON.stringify(formData));
+                toast.error('Your session has expired. Please log in again; your listing draft is saved.');
+                setTimeout(handleSessionExpired, 1500);
+                return;
+            }
             if (!response.ok) {
-                const error = await response.json();
+                const error = await response.json().catch(() => ({}));
                 throw new Error(error.detail || `Failed to ${isEditMode ? 'update' : 'submit'} property`);
             }
 
             const result = await response.json();
+            // Calendar sync connections chosen in the last step
+            const newId = isEditMode ? (editProperty.id || editProperty._id) : result.id;
+            for (const c of (formData.ota_connections || [])) {
+                if (!c.ical_url || !newId) continue;
+                try {
+                    const { data: conn } = await api.post('/host/ota-connections', { platform: c.platform, connection_type: 'ical', ical_url: c.ical_url, property_id: newId });
+                    api.post(`/host/ota-connections/${conn.id}/sync`).catch(() => {});
+                } catch { /* can be added later in Channel Manager */ }
+            }
+            if (!isEditMode) track('host_listing_submit', { source: formData.import_source || 'manual' });
             setIsSubmitted(true);
             localStorage.removeItem('propertyDraft');
             toast.success(isEditMode ? 'Property updated successfully!' : 'Property submitted for approval!');
@@ -298,21 +353,26 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
     const progress = (currentStep / steps.length) * 100;
 
     if (isSubmitted) {
-        return <SuccessPage onClose={onClose} onAddAnother={() => { setIsSubmitted(false); setCurrentStep(1); setFormData({}); }} />;
+        return createPortal(<SuccessPage onClose={onClose} onAddAnother={() => { setIsSubmitted(false); setCurrentStep(1); localStorage.removeItem('propertyDraft'); setFormData(blankForm.current); }} />, document.body);
     }
 
     const CurrentStepComponent = steps[currentStep - 1].component;
 
-    return (
-        <div className="fixed inset-0 bg-black/50 z-50 overflow-y-auto">
-            <div className="min-h-screen py-8 px-4">
-                <div className="max-w-4xl mx-auto bg-white rounded-2xl shadow-2xl">
+    // Rendered on <body> above everything (the phone app's fixed header and bottom
+    // tab bar used to cover the wizard's Next / Submit buttons).
+    return createPortal(
+        <div className="fixed inset-0 bg-black/50 z-[70] overflow-y-auto" data-testid="add-property-wizard">
+            <div className="min-h-screen sm:py-8 sm:px-4">
+                <div className="max-w-4xl mx-auto bg-white min-h-screen sm:min-h-0 sm:rounded-2xl shadow-2xl safe-area-top safe-area-bottom">
                     {/* Header */}
-                    <div className="border-b border-stone-200 p-6">
+                    <div className="border-b border-stone-200 p-4 sm:p-6">
                         <div className="flex justify-between items-center mb-4">
-                            <h2 className="text-2xl font-serif font-bold text-stone-900">
-                                {isEditMode ? 'Edit Property' : 'Add New Property'}
-                            </h2>
+                            <div>
+                                <h2 className="text-2xl font-bold text-stone-900">
+                                    {isEditMode ? 'Edit Property' : 'List your property'}
+                                </h2>
+                                {!isEditMode && <span className="inline-flex mt-1 items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2.5 py-0.5">0% commission · Free to list</span>}
+                            </div>
                             <Button variant="ghost" onClick={onClose}>✕</Button>
                         </div>
                         
@@ -343,13 +403,13 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
                     </div>
 
                     {/* Step Content */}
-                    <div className="p-6">
+                    <div className="p-4 sm:p-6">
                         <h3 className="text-xl font-bold text-stone-900 mb-4">{steps[currentStep - 1].title}</h3>
-                        <CurrentStepComponent formData={formData} updateFormData={updateFormData} />
+                        <CurrentStepComponent formData={formData} updateFormData={updateFormData} onSkip={() => setCurrentStep(2)} />
                     </div>
 
                     {/* Footer Navigation */}
-                    <div className="border-t border-stone-200 p-6 flex justify-between">
+                    <div className="sticky bottom-0 bg-white border-t border-stone-200 p-4 sm:p-6 flex justify-between sm:rounded-b-2xl">
                         <Button
                             variant="outline"
                             onClick={handleBack}
@@ -376,7 +436,8 @@ const AddPropertyWizard = ({ onClose, onSuccess, editProperty = null }) => {
                     </div>
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 };
 

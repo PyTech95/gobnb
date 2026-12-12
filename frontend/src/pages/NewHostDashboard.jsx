@@ -34,6 +34,7 @@ import HostHelp from './host/HostHelp';
 import ListingEditor from './host/ListingEditor';
 import PayoutBreakdown from './host/PayoutBreakdown';
 import OTASync from './host/OTASync';
+import HostDocuments from '../components/host/HostDocuments';
 import { API } from '../lib/config';
 import { LOGO_URL } from '../lib/brand';
 import { api, formatINR } from '../lib/api';
@@ -42,7 +43,9 @@ import NotificationBell from '../components/features/NotificationBell';
 const NewHostDashboard = () => {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
-    const [activeModule, setActiveModule] = useState('home');
+    const initialParams = new URLSearchParams(window.location.search);
+    const [activeModule, setActiveModule] = useState(initialParams.get('list') ? 'properties' : ({ messages: 'chat', bookings: 'reservations' }[initialParams.get('tab')] || initialParams.get('tab') || 'home'));
+    const [autoOpenWizard] = useState(!!initialParams.get('list'));
     const [unreadMessages, setUnreadMessages] = useState(0);
     const [pendingReservations, setPendingReservations] = useState(0);
     const [notifications, setNotifications] = useState(0);
@@ -101,6 +104,7 @@ const NewHostDashboard = () => {
         { id: 'earnings', label: 'Earnings', icon: DollarSign, badge: null },
         { id: 'chat', label: 'Messages', icon: MessageSquare, badge: unreadMessages > 0 ? unreadMessages : null },
         { id: 'reviews', label: 'Reviews', icon: Star, badge: null },
+        { id: 'verification', label: 'Verification', icon: Shield, badge: null },
         { id: 'refund-policy', label: 'Policies', icon: FileText, badge: null },
         { id: 'settings', label: 'Settings', icon: Settings, badge: null },
         { id: 'help', label: 'Help', icon: HelpCircle, badge: null },
@@ -139,6 +143,7 @@ const NewHostDashboard = () => {
             case 'properties': return (
                 <HostProperties 
                     onEditListing={handleEditListing}
+                    autoOpen={autoOpenWizard}
                 />
             );
             case 'calendar': return <HostCalendarPricing />;
@@ -149,6 +154,13 @@ const NewHostDashboard = () => {
             case 'reviews': return <HostReviews />;
             case 'settings': return <HostSettings />;
             case 'help': return <HostHelp />;
+            case 'verification': return (
+                <div className="p-6 max-w-3xl">
+                    <h1 className="text-2xl font-bold text-stone-900 mb-1">Verification</h1>
+                    <p className="text-stone-500 mb-5">Verified hosts get a badge and more bookings.</p>
+                    <HostDocuments />
+                </div>
+            );
             case 'listing-editor': return (
                 <ListingEditor 
                     propertyId={selectedProperty}
@@ -249,6 +261,11 @@ const NewHostDashboard = () => {
                             <DropdownMenuItem onClick={() => setActiveModule('settings')}>
                                 <CreditCard className="mr-2 h-4 w-4" />
                                 <span>Bank Details</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onClick={() => navigate('/')} data-testid="switch-to-travelling">
+                                <User className="mr-2 h-4 w-4" />
+                                <span>Switch to travelling</span>
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem onClick={() => { logout(); navigate('/'); }} className="text-red-600">

@@ -9,15 +9,22 @@ import AddPropertyWizard from './AddPropertyWizard';
 import { API } from '../../lib/config';
 
 
-const HostProperties = ({ isMobile = false }) => {
+const HostProperties = ({ isMobile = false, autoOpen = false, openSignal = 0 }) => {
     const [properties, setProperties] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [showWizard, setShowWizard] = useState(false);
+    const [showWizard, setShowWizard] = useState(autoOpen);
     const [editingProperty, setEditingProperty] = useState(null);
     
     useEffect(() => {
         fetchProperties();
     }, []);
+
+    // Parent screens (phone app host home, "Import listing") can ask to open the wizard.
+    useEffect(() => {
+        if (openSignal) { setEditingProperty(null); setShowWizard(true); }
+    }, [openSignal]);
+
+    const startNewListing = () => { setEditingProperty(null); setShowWizard(true); };
 
     const fetchProperties = async () => {
         try {
@@ -95,7 +102,18 @@ const HostProperties = ({ isMobile = false }) => {
     // Mobile View
     if (isMobile) {
         return (
-            <div className="p-4 space-y-4">
+            <div className="p-4 pb-28 space-y-4">
+                {/* List a new property: the phone app had no way to start the wizard */}
+                <button onClick={startNewListing} data-testid="mobile-add-property"
+                    className="w-full flex items-center gap-3 rounded-2xl bg-gradient-to-r from-emerald-700 to-emerald-500 text-white p-4 text-left shadow-sm active:scale-[0.98] transition-transform">
+                    <span className="rounded-xl bg-white/20 p-2"><Plus className="h-5 w-5" /></span>
+                    <span className="flex-1">
+                        <span className="block font-bold">List a new property</span>
+                        <span className="block text-xs text-white/85">Free · 0% commission · import from Airbnb/MMT</span>
+                    </span>
+                    <ChevronRight className="h-5 w-5" />
+                </button>
+
                 {/* Stats Row */}
                 <div className="grid grid-cols-2 gap-3">
                     <div className="bg-white rounded-xl p-4 border border-stone-100">
@@ -126,6 +144,7 @@ const HostProperties = ({ isMobile = false }) => {
                         <Home className="h-16 w-16 mx-auto mb-4 text-stone-300" />
                         <h3 className="text-lg font-bold text-stone-900 mb-2">No properties yet</h3>
                         <p className="text-stone-500 mb-4 text-sm">Add your first property</p>
+                        <Button onClick={startNewListing}><Plus className="h-4 w-4 mr-2" />Add your first property</Button>
                     </div>
                 ) : (
                     properties.map(property => (

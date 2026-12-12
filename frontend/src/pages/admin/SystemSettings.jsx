@@ -5,11 +5,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
-import { CreditCard, ExternalLink, Copy, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
+import { CreditCard, ExternalLink, Copy, CheckCircle2, XCircle, Loader2, MessageSquare, Sparkles, Images, Mail, Wallet, Image as ImageIcon } from 'lucide-react';
+import { LOGO_URL } from '../../lib/brand';
 import { toast } from 'sonner';
 import { api, errorMessage } from '../../lib/api';
 import { refreshAppConfig } from '../../hooks/useAppConfig';
 import AccountSettings from '../../components/features/AccountSettings';
+import InvoiceSettingsCard from '../../components/growth/InvoiceSettingsCard';
 
 const MODE = {
     live: ['Live payments', 'bg-green-100 text-green-700'],
@@ -136,13 +138,356 @@ const PaymentSettings = () => {
     );
 };
 
+// MSG91 settings for mobile OTP sign-in.
+const SmsSettings = () => {
+    const [s, setS] = useState(null);
+    const [form, setForm] = useState({ authkey: '', template: '' });
+    const [phone, setPhone] = useState('');
+    const [busy, setBusy] = useState('');
+    const [test, setTest] = useState(null);
+
+    useEffect(() => {
+        api.get('/admin/settings/sms').then(({ data }) => { setS(data); setForm({ authkey: '', template: data.msg91_template_id || '' }); })
+            .catch((e) => toast.error(errorMessage(e)));
+    }, []);
+
+    const save = async (patch) => {
+        setBusy('save'); setTest(null);
+        try {
+            const { data } = await api.put('/admin/settings/sms', patch);
+            setS(data); setForm((f) => ({ ...f, authkey: '' }));
+            toast.success('SMS settings saved');
+        } catch (err) { toast.error(errorMessage(err)); } finally { setBusy(''); }
+    };
+
+    const runTest = async () => {
+        setBusy('test');
+        try { const { data } = await api.post('/admin/settings/sms/test', { phone }); setTest(data); }
+        catch (err) { setTest({ ok: false, message: errorMessage(err) }); } finally { setBusy(''); }
+    };
+
+    if (!s) return <Card><CardContent className="py-10 text-center text-stone-500">Loading…</CardContent></Card>;
+    return (
+        <Card data-testid="sms-settings">
+            <CardHeader>
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <CardTitle className="flex items-center gap-2"><MessageSquare className="h-5 w-5" />Mobile OTP login (MSG91)</CardTitle>
+                    <Badge className={s.ready ? 'bg-green-100 text-green-700' : s.demo_active ? 'bg-amber-100 text-amber-800' : 'bg-stone-100 text-stone-600'}>{s.ready ? 'On (SMS)' : s.demo_active ? 'Demo codes' : 'Off'}</Badge>
+                </div>
+                <CardDescription>
+                    Guests and hosts can sign in with a 6-digit SMS code. Needs your MSG91 Auth Key and a DLT-approved OTP template
+                    (MSG91 &gt; OTP &gt; Templates; the message must contain ##OTP##).
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save({ msg91_authkey: form.authkey.trim() || null, msg91_template_id: form.template.trim() }); }}>
+                    <div><Label htmlFor="sms-key">Auth Key</Label>
+                        <Input id="sms-key" type="password" autoComplete="off" placeholder={s.msg91_authkey_masked || 'Paste from MSG91 > Auth Key'}
+                            value={form.authkey} onChange={(e) => setForm({ ...form, authkey: e.target.value })} /></div>
+                    <div><Label htmlFor="sms-tpl">OTP Template ID</Label>
+                        <Input id="sms-tpl" value={form.template} onChange={(e) => setForm({ ...form, template: e.target.value })} /></div>
+                    <Button type="submit" disabled={busy === 'save'}>{busy === 'save' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}</Button>
+                </form>
+                <div className="flex items-center justify-between border-t pt-4">
+                    <div><div className="font-medium">Show "Mobile OTP" on the sign-in page</div>
+                        <div className="text-sm text-stone-500">Turn on after the test SMS arrives.</div></div>
+                    <Switch checked={s.enabled} onCheckedChange={(v) => save({ enabled: v })} />
+                </div>
+                <div className="flex items-center justify-between border-t pt-4">
+                    <div><div className="font-medium">Demo OTP until SMS is ready</div>
+                        <div className="text-sm text-stone-500">Shows the code on screen instead of sending an SMS (admins can't use it). Turn off at launch.</div></div>
+                    <Switch checked={!!s.demo_otp} onCheckedChange={(v) => save({ demo_otp: v })} aria-label="Demo OTP" />
+                </div>
+                <div className="flex gap-2 border-t pt-4">
+                    <Input placeholder="Your mobile number" inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                    <Button variant="outline" onClick={runTest} disabled={!phone || busy === 'test'}>{busy === 'test' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Send test SMS'}</Button>
+                </div>
+                {test && <p className={`text-sm flex items-center gap-2 ${test.ok ? 'text-green-700' : 'text-red-600'}`}>
+                    {test.ok ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}{test.message}</p>}
+            </CardContent>
+        </Card>
+    );
+};
+
+// Claude AI key: document verification, listing import clean-up, support assistant.
+const PRESETS = [
+    ['Gmail', 'smtp.gmail.com', 587, 'Use an App Password (Google Account > Security > 2-Step Verification > App passwords).'],
+    ['Brevo', 'smtp-relay.brevo.com', 587, 'Brevo > SMTP & API > SMTP: login and SMTP key. Free 300 emails/day.'],
+    ['Zoho Mail', 'smtp.zoho.in', 587, 'Your Zoho mailbox and password (or app password).'],
+    ['Hostinger Mail', 'smtp.hostinger.com', 465, 'Your Hostinger email address and its password.'],
+];
+
+const EmailSettings = () => {
+    const [s, setS] = useState(null);
+    const [f, setF] = useState({ smtp_host: '', smtp_port: 587, smtp_user: '', smtp_password: '', from_email: '', from_name: 'GoBnB' });
+    const [to, setTo] = useState('');
+    const [busy, setBusy] = useState('');
+    const [test, setTest] = useState(null);
+    const [log, setLog] = useState([]);
+    const [hint, setHint] = useState('');
+    const loadLog = () => api.get('/admin/email-log', { params: { limit: 10 } }).then(({ data }) => setLog(data.items || [])).catch(() => {});
+    useEffect(() => {
+        api.get('/admin/settings/email').then(({ data }) => { setS(data); setF({ smtp_host: data.smtp_host || '', smtp_port: data.smtp_port || 587, smtp_user: data.smtp_user || '', smtp_password: '', from_email: data.from_email || '', from_name: data.from_name || 'GoBnB' }); })
+            .catch((e) => toast.error(errorMessage(e)));
+        loadLog();
+    }, []);
+    const save = async (e) => {
+        e?.preventDefault(); setBusy('save'); setTest(null);
+        try { const { data } = await api.put('/admin/settings/email', { ...f, smtp_password: f.smtp_password || null, smtp_port: Number(f.smtp_port) || 587 }); setS(data); setF({ ...f, smtp_password: '' }); toast.success('Email settings saved'); }
+        catch (err) { toast.error(errorMessage(err)); } finally { setBusy(''); }
+    };
+    const runTest = async () => {
+        setBusy('test');
+        try { const { data } = await api.post('/admin/settings/email/test', { to }); setTest(data); loadLog(); }
+        catch (err) { setTest({ ok: false, message: errorMessage(err) }); } finally { setBusy(''); }
+    };
+    if (!s) return null;
+    const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+    return (
+        <Card data-testid="email-settings">
+            <CardHeader>
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <CardTitle className="flex items-center gap-2"><Mail className="h-5 w-5" />Email (SMTP)</CardTitle>
+                    <Badge className={s.ready ? 'bg-green-100 text-green-700' : 'bg-stone-100 text-stone-600'}>{s.ready ? 'On' : 'Not set up'}</Badge>
+                </div>
+                <CardDescription>
+                    Sends welcome emails, booking receipts to guests and hosts, booking accepted/declined, review requests, support replies and password resets.
+                    The password is stored encrypted.
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                <div className="flex flex-wrap gap-2">
+                    {PRESETS.map(([name, host, port, help]) => (
+                        <button key={name} type="button" onClick={() => { setF({ ...f, smtp_host: host, smtp_port: port }); setHint(help); }}
+                            className={`rounded-full border px-3 py-1.5 text-sm ${f.smtp_host === host ? 'border-stone-900 bg-stone-900 text-white' : 'border-stone-300 hover:border-stone-500'}`}>{name}</button>
+                    ))}
+                </div>
+                {hint && <p className="text-sm text-stone-600 bg-stone-50 rounded-lg p-3">{hint}</p>}
+                <form className="grid sm:grid-cols-2 gap-4" onSubmit={save}>
+                    <div><Label>SMTP server</Label><Input value={f.smtp_host} onChange={set('smtp_host')} placeholder="smtp.gmail.com" /></div>
+                    <div><Label>Port</Label><Input value={f.smtp_port} onChange={set('smtp_port')} inputMode="numeric" /></div>
+                    <div><Label>Username / email</Label><Input value={f.smtp_user} onChange={set('smtp_user')} autoComplete="off" /></div>
+                    <div><Label>Password / app password</Label><Input type="password" autoComplete="new-password" value={f.smtp_password} onChange={set('smtp_password')} placeholder={s.smtp_password_masked || 'Paste password'} /></div>
+                    <div><Label>Send from (email)</Label><Input value={f.from_email} onChange={set('from_email')} placeholder="bookings@gobnb.co.in" /></div>
+                    <div><Label>Sender name</Label><Input value={f.from_name} onChange={set('from_name')} /></div>
+                    <div className="sm:col-span-2"><Button type="submit" disabled={busy === 'save'}>{busy === 'save' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}</Button></div>
+                </form>
+                <div className="flex gap-2 border-t pt-4">
+                    <Input placeholder="Send a test email to…" type="email" value={to} onChange={(e) => setTo(e.target.value)} />
+                    <Button variant="outline" onClick={runTest} disabled={!to || busy === 'test'}>{busy === 'test' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Send test'}</Button>
+                </div>
+                {test && <p className={`text-sm flex items-center gap-2 ${test.ok ? 'text-green-700' : 'text-red-600'}`}>
+                    {test.ok ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}{test.message}</p>}
+                {log.length > 0 && (
+                    <div className="border-t pt-4">
+                        <p className="text-sm font-semibold mb-2">Recent emails</p>
+                        <ul className="space-y-1.5 text-sm">
+                            {log.map((m) => (
+                                <li key={m.id} className="flex items-center gap-2">
+                                    <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold ${m.status === 'sent' ? 'bg-green-100 text-green-700' : m.status === 'failed' ? 'bg-red-100 text-red-700' : 'bg-stone-100 text-stone-600'}`}>
+                                        {m.status === 'not_configured' ? 'not sent (no SMTP)' : m.status}</span>
+                                    <span className="truncate">{m.subject}</span><span className="text-stone-400 truncate">→ {m.to}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
+            </CardContent>
+        </Card>
+    );
+};
+
+const DemoListings = () => {
+    const [s, setS] = useState(null);
+    const [busy, setBusy] = useState('');
+    const load = () => api.get('/admin/demo-listings').then(({ data }) => setS(data)).catch(() => {});
+    useEffect(() => { load(); }, []);
+    const run = async (kind) => {
+        setBusy(kind);
+        try {
+            if (kind === 'add') { const { data } = await api.post('/admin/demo-listings'); toast.success(`${data.added} sample listings added`); }
+            else { const { data } = await api.delete('/admin/demo-listings'); toast.success(`${data.removed} sample listings removed`); }
+            load();
+        } catch (err) { toast.error(errorMessage(err)); } finally { setBusy(''); }
+    };
+    if (!s) return null;
+    return (
+        <Card data-testid="demo-listings">
+            <CardHeader>
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <CardTitle className="flex items-center gap-2"><Images className="h-5 w-5" />Sample listings</CardTitle>
+                    <Badge className={s.count ? 'bg-amber-100 text-amber-800' : 'bg-stone-100 text-stone-600'}>{s.count ? `${s.count} on the site` : 'None'}</Badge>
+                </div>
+                <CardDescription>
+                    Demo stays (Jaipur, Udaipur, Goa, Manali, Kerala and more) from the "GoBnB Stays" account, so the site doesn't look empty.
+                    Remove them once real hosts have listed. Guests can book them, so remove them before taking real payments.
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="flex gap-3 flex-wrap">
+                <Button variant="outline" disabled={!!busy || s.count >= s.available} onClick={() => run('add')}>
+                    {busy === 'add' && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}Add sample listings
+                </Button>
+                <Button variant="outline" className="text-red-600 border-red-200 hover:bg-red-50" disabled={!!busy || !s.count} onClick={() => run('remove')}>
+                    {busy === 'remove' && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}Remove all sample listings
+                </Button>
+            </CardContent>
+        </Card>
+    );
+};
+
+const AiSettings = () => {
+    const [s, setS] = useState(null);
+    const [key, setKey] = useState('');
+    const [busy, setBusy] = useState('');
+    const [test, setTest] = useState(null);
+    useEffect(() => { api.get('/admin/settings/ai').then(({ data }) => setS(data)).catch((e) => toast.error(errorMessage(e))); }, []);
+    const save = async (patch) => {
+        setBusy('save'); setTest(null);
+        try { const { data } = await api.put('/admin/settings/ai', patch); setS(data); setKey(''); toast.success('AI settings saved'); }
+        catch (err) { toast.error(errorMessage(err)); } finally { setBusy(''); }
+    };
+    const runTest = async () => {
+        setBusy('test');
+        try { const { data } = await api.post('/admin/settings/ai/test'); setTest(data); }
+        catch (err) { setTest({ ok: false, message: errorMessage(err) }); } finally { setBusy(''); }
+    };
+    if (!s) return <Card><CardContent className="py-10 text-center text-stone-500">Loading…</CardContent></Card>;
+    return (
+        <Card data-testid="ai-settings">
+            <CardHeader>
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <CardTitle className="flex items-center gap-2"><Sparkles className="h-5 w-5" />AI (Claude)</CardTitle>
+                    <Badge className={s.has_key && s.enabled ? 'bg-green-100 text-green-700' : 'bg-stone-100 text-stone-600'}>{s.has_key && s.enabled ? 'On' : 'Off'}</Badge>
+                </div>
+                <CardDescription>
+                    Powers host document verification, smarter listing import and the "Gia" support assistant. Create a key at console.anthropic.com (API Keys) and paste it here; it is stored encrypted. Without a key, documents go to manual review and support chats go straight to your team.
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (key.trim()) save({ api_key: key.trim() }); }}>
+                    <Input type="password" autoComplete="off" placeholder={s.api_key_masked || (s.from_env ? 'Using key from server environment' : 'sk-ant-…')} value={key} onChange={(e) => setKey(e.target.value)} aria-label="Anthropic API key" />
+                    <Button type="submit" disabled={!key.trim() || busy === 'save'}>{busy === 'save' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}</Button>
+                </form>
+                <div className="flex items-center justify-between border-t pt-4">
+                    <div><div className="font-medium">Use AI</div><div className="text-sm text-stone-500">Document checks and listing import (model {s.model})</div></div>
+                    <Switch checked={s.enabled} onCheckedChange={(v) => save({ enabled: v })} aria-label="Use AI" />
+                </div>
+                <div className="flex items-center justify-between border-t pt-4">
+                    <div><div className="font-medium">AI first reply in support chat</div><div className="text-sm text-stone-500">Answers common questions instantly, hands over to your team when needed</div></div>
+                    <Switch checked={s.support_bot} onCheckedChange={(v) => save({ support_bot: v })} aria-label="AI support assistant" />
+                </div>
+                <div className="flex gap-2 border-t pt-4 items-center">
+                    <Button variant="outline" onClick={runTest} disabled={!s.has_key || busy === 'test'}>{busy === 'test' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Test connection'}</Button>
+                    {s.api_key_masked && <Button variant="ghost" className="text-red-600" onClick={() => save({ clear_key: true })}>Remove key</Button>}
+                </div>
+                {test && <p className={`text-sm flex items-center gap-2 ${test.ok ? 'text-green-700' : 'text-red-600'}`}>{test.ok ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}{test.message}</p>}
+            </CardContent>
+        </Card>
+    );
+};
+
+// Automatic host payouts (Razorpay Route). Manual "Mark paid" keeps working for everyone else.
+const PayoutAutoSettings = () => {
+    const [s, setS] = useState(null);
+    const [busy, setBusy] = useState(false);
+    useEffect(() => { api.get('/admin/settings/payouts').then(({ data }) => setS(data)).catch(() => {}); }, []);
+    const save = async (patch) => {
+        setBusy(true);
+        try { const { data } = await api.put('/admin/settings/payouts', patch); setS(data); toast.success('Payout settings saved'); }
+        catch (err) { toast.error(errorMessage(err)); } finally { setBusy(false); }
+    };
+    if (!s) return null;
+    const badge = s.active ? ['On', 'bg-green-100 text-green-700'] : s.enabled ? ['Waiting for live keys', 'bg-amber-100 text-amber-800'] : ['Off (manual payouts)', 'bg-stone-100 text-stone-600'];
+    return (
+        <Card data-testid="payout-settings">
+            <CardHeader>
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <CardTitle className="flex items-center gap-2"><Wallet className="h-5 w-5" />Automatic host payouts (Razorpay Route)</CardTitle>
+                    <Badge className={badge[1]}>{badge[0]}</Badge>
+                </div>
+                <CardDescription>
+                    When on, hosts who connect their bank in Earnings get each payout from Razorpay automatically, the day after the guest checks in.
+                    Hosts who have not connected are still paid by you with "Mark paid" (UTR). Needs live Razorpay keys and Route enabled on your Razorpay account.
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                    <div>
+                        <p className="font-medium text-sm">Turn on automatic payouts</p>
+                        <p className="text-xs text-stone-500">{s.live ? 'Live keys saved.' : `Current payment mode: ${s.payment_mode}. It starts working only with rzp_live_ keys.`}</p>
+                    </div>
+                    <Switch checked={s.enabled} disabled={busy} onCheckedChange={(v) => save({ auto_enabled: v })} data-testid="auto-payouts-switch" />
+                </div>
+                <div className="flex items-center gap-3">
+                    <Label htmlFor="hold-days" className="text-sm">Release payout</Label>
+                    <Input id="hold-days" type="number" min={0} max={14} className="w-20" defaultValue={s.hold_days_after_checkin}
+                        onBlur={(e) => { const v = Math.max(0, Math.min(14, parseInt(e.target.value, 10) || 0)); if (v !== s.hold_days_after_checkin) save({ hold_days_after_checkin: v }); }} />
+                    <span className="text-sm text-stone-500">day(s) after check-in</span>
+                </div>
+                <p className="text-xs text-stone-500">Hosts connected: {s.connected_hosts} · waiting for Razorpay check: {s.pending_hosts}</p>
+            </CardContent>
+        </Card>
+    );
+};
+
+// Site logo, served from our own server.
+const BrandSettings = () => {
+    const [s, setS] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const [v, setV] = useState(Date.now());
+    useEffect(() => { api.get('/admin/settings/brand').then(({ data }) => setS(data)).catch(() => {}); }, []);
+    const upload = async (file) => {
+        if (!file) return;
+        setBusy(true);
+        try {
+            const fd = new FormData(); fd.append('file', file);
+            const { data } = await api.post('/admin/settings/brand/logo', fd, { timeout: 60000 });
+            setS(data); setV(Date.now()); toast.success('Logo updated. It shows everywhere within an hour (refresh to see it now).');
+        } catch (err) { toast.error(errorMessage(err)); } finally { setBusy(false); }
+    };
+    const reset = async () => {
+        setBusy(true);
+        try { const { data } = await api.delete('/admin/settings/brand/logo'); setS(data); setV(Date.now()); toast.success('Original logo restored'); }
+        catch (err) { toast.error(errorMessage(err)); } finally { setBusy(false); }
+    };
+    if (!s) return null;
+    return (
+        <Card data-testid="brand-settings">
+            <CardHeader>
+                <CardTitle className="flex items-center gap-2"><ImageIcon className="h-5 w-5" />Logo</CardTitle>
+                <CardDescription>The logo on the website, admin panel and emails is served from GoBnB's own server. Upload a new one any time (PNG, JPG or WEBP, under 1 MB; a transparent PNG looks best).</CardDescription>
+            </CardHeader>
+            <CardContent className="flex items-center gap-4 flex-wrap">
+                <div className="h-20 w-40 rounded-lg border border-stone-200 bg-white flex items-center justify-center p-2">
+                    <img src={`${LOGO_URL}${LOGO_URL.includes('?') ? '&' : '?'}v=${v}`} alt="Current logo" className="max-h-full max-w-full object-contain" />
+                </div>
+                <div className="flex gap-2 flex-wrap">
+                    <label className="inline-flex">
+                        <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" disabled={busy}
+                            onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} data-testid="logo-file" />
+                        <span className={`inline-flex items-center h-9 px-4 rounded-md text-sm font-medium cursor-pointer ${busy ? 'bg-stone-200 text-stone-500' : 'bg-primary text-white hover:bg-primary/90'}`}>{busy ? 'Uploading…' : 'Upload new logo'}</span>
+                    </label>
+                    {s.custom_logo && <Button variant="outline" size="sm" className="h-9" disabled={busy} onClick={reset}>Use original logo</Button>}
+                </div>
+            </CardContent>
+        </Card>
+    );
+};
+
 const SystemSettings = () => (
     <div className="p-4 sm:p-8 space-y-6 max-w-3xl">
         <div>
             <h1 className="text-2xl sm:text-3xl font-serif font-bold text-stone-900">System Settings</h1>
-            <p className="text-stone-500 mt-1">Payments, fees and your admin account</p>
+            <p className="text-stone-500 mt-1">Payments, SMS login, AI, fees and your admin account</p>
         </div>
         <PaymentSettings />
+        <PayoutAutoSettings />
+        <SmsSettings />
+        <EmailSettings />
+        <AiSettings />
+        <DemoListings />
+        <InvoiceSettingsCard />
+        <BrandSettings />
         <h2 className="text-xl font-semibold pt-4">Your admin account</h2>
         <AccountSettings />
     </div>

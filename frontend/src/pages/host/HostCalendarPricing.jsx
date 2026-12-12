@@ -1,391 +1,296 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isToday, addMonths, subMonths, isSameDay } from 'date-fns';
-import { ChevronLeft, ChevronRight, Edit2, X, Lock, Unlock, DollarSign, Check } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Lock, Unlock, IndianRupee, X, RotateCcw, Users, CalendarDays, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { API } from '../../lib/config';
 
+/*
+ * Host calendar: every night of a listing at a glance, saved on the server.
+ * - Green = booked, amber = request waiting for you, grey = blocked by you,
+ *   striped = booked on another site (iCal). Price per night under each date.
+ * - Tap the first and last night to select, then Block / Open / Set price.
+ * - Tap a booking to see it, and accept or decline a request.
+ */
 
-const HostCalendarPricing = () => {
-    const [currentMonth, setCurrentMonth] = useState(new Date());
-    const [selectedProperty, setSelectedProperty] = useState('all');
-    const [selectedDate, setSelectedDate] = useState(null);
-    const [showPriceDialog, setShowPriceDialog] = useState(false);
-    const [showBookingDialog, setShowBookingDialog] = useState(false);
-    const [priceOverrides, setPriceOverrides] = useState({});
-    const [blockedDates, setBlockedDates] = useState([]);
-    const [bookings, setBookings] = useState([]);
-    const [properties, setProperties] = useState([]);
-    const [basePrice, setBasePrice] = useState(4500);
-    const [newPrice, setNewPrice] = useState(basePrice);
-    const [selectedBooking, setSelectedBooking] = useState(null);
-    const [loading, setLoading] = useState(true);
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parse = (s) => new Date(`${s}T00:00:00`);
+const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
+const niceDate = (s) => parse(s).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const auth = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
+
+const STYLE = {
+    free: 'bg-white border-stone-200 hover:border-stone-900',
+    booked: 'bg-emerald-50 border-emerald-300 hover:border-emerald-600',
+    request: 'bg-amber-50 border-amber-300 hover:border-amber-600',
+    blocked: 'bg-stone-200 border-stone-300 hover:border-stone-700',
+    other_site: 'border-stone-300 hover:border-stone-700 bg-[repeating-linear-gradient(135deg,#f5f5f4_0,#f5f5f4_6px,#e7e5e4_6px,#e7e5e4_12px)]',
+};
+
+function Legend() {
+    const item = (cls, label) => (
+        <span className="flex items-center gap-1.5"><span className={`w-3.5 h-3.5 rounded border ${cls}`} />{label}</span>
+    );
+    return (
+        <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-stone-600" data-testid="calendar-legend">
+            {item(STYLE.free, 'Open for booking')}
+            {item(STYLE.booked, 'Booked')}
+            {item(STYLE.request, 'Request: needs your reply')}
+            {item(STYLE.blocked, 'Blocked by you')}
+            {item(STYLE.other_site, 'Booked on another site')}
+            <span className="flex items-center gap-1.5"><span className="text-orange-600 font-semibold">₹</span>Your special price</span>
+        </div>
+    );
+}
+
+export default function HostCalendarPricing({ aboveTabBar = false }) {
+    const [properties, setProperties] = useState(null);
+    const [pid, setPid] = useState('');
+    const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
+    const [data, setData] = useState(null);
+    const [loading, setLoading] = useState(false);
+    const [sel, setSel] = useState({ start: null, end: null });
+    const [price, setPrice] = useState('');
+    const [saving, setSaving] = useState(false);
+    const [booking, setBooking] = useState(null);
 
     useEffect(() => {
-        fetchData();
+        axios.get(`${API}/host/properties`, auth())
+            .then((r) => {
+                const list = (r.data || []).map((p) => ({ id: p.id || p._id, title: p.title, price: p.price_per_night }));
+                setProperties(list);
+                if (list.length) setPid(String(list[0].id));
+            })
+            .catch(() => setProperties([]));
     }, []);
 
-    const fetchData = async () => {
+    const load = useCallback(() => {
+        if (!pid) return;
+        setLoading(true);
+        // Start on the Monday on/before the 1st so the grid is full weeks
+        const first = new Date(month);
+        const lead = (first.getDay() + 6) % 7;
+        first.setDate(first.getDate() - lead);
+        axios.get(`${API}/host/calendar/${pid}?start=${ymd(first)}&days=42`, auth())
+            .then((r) => setData(r.data))
+            .catch((e) => toast.error(e.response?.data?.detail || 'Could not load the calendar'))
+            .finally(() => setLoading(false));
+    }, [pid, month]);
+    useEffect(() => { load(); }, [load]);
+
+    const days = data?.days || [];
+    const byDate = useMemo(() => Object.fromEntries(days.map((d) => [d.date, d])), [days]);
+    const bookingsById = useMemo(() => Object.fromEntries((data?.bookings || []).map((b) => [b.id, b])), [data]);
+    const monthKey = `${month.getFullYear()}-${pad(month.getMonth() + 1)}`;
+    const thisMonth = days.filter((d) => d.date.startsWith(monthKey));
+    const stats = {
+        booked: thisMonth.filter((d) => d.status === 'booked').length,
+        requests: new Set(thisMonth.filter((d) => d.status === 'request').map((d) => d.booking_id)).size,
+        open: thisMonth.filter((d) => d.status === 'free' && !d.past).length,
+        earned: thisMonth.filter((d) => d.status === 'booked').reduce((a, d) => a + (d.price || 0), 0),
+    };
+
+    const selected = useMemo(() => {
+        if (!sel.start) return [];
+        const end = sel.end || sel.start;
+        return days.filter((d) => d.date >= sel.start && d.date <= end && !d.past && ['free', 'blocked'].includes(d.status)).map((d) => d.date);
+    }, [sel, days]);
+
+    const onDay = (d) => {
+        if (d.booking_id) { setBooking(bookingsById[d.booking_id] || null); return; }
+        if (d.past) return;
+        if (d.status === 'other_site') {
+            toast.info(`Booked on ${d.source || 'another site'}. Open it there and it frees up here after the next sync.`);
+            return;
+        }
+        if (!sel.start || sel.end || d.date < sel.start) setSel({ start: d.date, end: null });
+        else setSel({ start: sel.start, end: d.date });
+    };
+
+    const act = async (action) => {
+        if (!selected.length) return;
+        if (action === 'price' && !(Number(price) >= 100)) { toast.error('Enter a price of at least ₹100'); return; }
+        setSaving(true);
         try {
-            const token = localStorage.getItem('token');
-            const [propRes, bookRes] = await Promise.all([
-                axios.get(`${API}/host/properties`, { headers: { Authorization: `Bearer ${token}` } }).catch(() => ({ data: [] })),
-                axios.get(`${API}/bookings/host`, { headers: { Authorization: `Bearer ${token}` } }).catch(() => ({ data: [] }))
-            ]);
-            
-            setProperties(propRes.data.map(p => ({
-                id: p.id,
-                name: p.title,
-                basePrice: p.price_per_night || 4500
-            })));
-            
-            // Convert bookings to calendar format
-            setBookings(bookRes.data.map(b => ({
-                id: b.id,
-                propertyId: b.property_id,
-                propertyName: b.property_name,
-                guestName: b.guest_name || 'Guest',
-                startDate: new Date(b.check_in),
-                endDate: new Date(b.check_out),
-                status: b.status,
-                totalPrice: b.total_price
-            })));
-        } catch (error) {
-            console.error('Failed to fetch data', error);
-        } finally {
-            setLoading(false);
-        }
+            const r = await axios.post(`${API}/host/calendar/${pid}`, { dates: selected, action, price: Number(price) || null }, auth());
+            const n = selected.length;
+            const msg = { block: `Blocked ${n} night${n > 1 ? 's' : ''}. Guests can't book them.`,
+                open: `Opened ${n} night${n > 1 ? 's' : ''} for booking.`,
+                price: `Price set to ${inr(price)} for ${n} night${n > 1 ? 's' : ''}.`,
+                reset_price: 'Back to your normal price.' }[action];
+            toast.success(r.data.skipped_booked ? `${msg} (${r.data.skipped_booked} booked night(s) left as is)` : msg);
+            setSel({ start: null, end: null }); setPrice('');
+            load();
+        } catch (e) {
+            toast.error(e.response?.data?.detail || 'Could not save');
+        } finally { setSaving(false); }
     };
 
-    const handleAcceptBooking = async (bookingId) => {
+    const reply = async (accept) => {
         try {
-            const token = localStorage.getItem('token');
-            await axios.post(`${API}/bookings/${bookingId}/accept`, {}, {
-                headers: { Authorization: `Bearer ${token}` }
-            });
-            toast.success('Booking accepted!');
-            setShowBookingDialog(false);
-            fetchData(); // Refresh
-        } catch (error) {
-            toast.error(error.response?.data?.detail || 'Failed to accept booking');
-        }
+            await axios.post(`${API}/bookings/${booking.id}/${accept ? 'accept' : 'reject'}`, {}, auth());
+            toast.success(accept ? 'Booking confirmed. The guest has been told.' : 'Request declined. The guest gets a full refund.');
+            setBooking(null); load();
+        } catch (e) { toast.error(e.response?.data?.detail || 'Something went wrong'); }
     };
 
-    const handleRejectBooking = async (bookingId) => {
-        try {
-            const token = localStorage.getItem('token');
-            await axios.post(`${API}/bookings/${bookingId}/reject`, {}, {
-                headers: { Authorization: `Bearer ${token}` }
-            });
-            toast.success('Booking rejected');
-            setShowBookingDialog(false);
-            fetchData(); // Refresh
-        } catch (error) {
-            toast.error(error.response?.data?.detail || 'Failed to reject booking');
-        }
-    };
+    if (properties === null) return <div className="p-6 text-stone-500">Loading calendar…</div>;
+    if (!properties.length) return (
+        <div className="p-6 md:p-8">
+            <h1 className="text-2xl font-bold">Calendar</h1>
+            <p className="text-stone-500 mt-2">Add a listing first. Its calendar will show here.</p>
+        </div>
+    );
 
-    const monthStart = startOfMonth(currentMonth);
-    const monthEnd = endOfMonth(currentMonth);
-    const daysInMonth = eachDayOfInterval({ start: monthStart, end: monthEnd });
-
-    const getDateKey = (date) => format(date, 'yyyy-MM-dd');
-
-    const isBlocked = (date) => {
-        return blockedDates.some(bd => 
-            isSameDay(bd.date, date) && 
-            (selectedProperty === 'all' || bd.propertyId === selectedProperty)
-        );
-    };
-
-    const getBookingForDate = (date) => {
-        return bookings.find(b => 
-            date >= b.startDate && date <= b.endDate &&
-            (selectedProperty === 'all' || b.propertyId === selectedProperty)
-        );
-    };
-
-    const getPriceForDate = (date) => {
-        const dateKey = getDateKey(date);
-        return priceOverrides[dateKey] || basePrice;
-    };
-
-    const handleDateClick = (date) => {
-        setSelectedDate(date);
-        const booking = getBookingForDate(date);
-        
-        if (booking) {
-            setSelectedBooking(booking);
-            setShowBookingDialog(true);
-        } else {
-            setNewPrice(getPriceForDate(date));
-            setShowPriceDialog(true);
-        }
-    };
-
-    const handleSavePrice = () => {
-        if (selectedDate) {
-            const dateKey = getDateKey(selectedDate);
-            setPriceOverrides(prev => ({ ...prev, [dateKey]: newPrice }));
-        }
-        setShowPriceDialog(false);
-    };
-
-    const handleToggleBlock = () => {
-        if (selectedDate) {
-            if (isBlocked(selectedDate)) {
-                setBlockedDates(prev => prev.filter(bd => !isSameDay(bd.date, selectedDate)));
-            } else {
-                setBlockedDates(prev => [...prev, { date: selectedDate, propertyId: selectedProperty || 'prop1' }]);
-            }
-        }
-        setShowPriceDialog(false);
-    };
+    const today = data?.today;
+    const canGoBack = month > new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    const selNights = selected.length;
+    const hasBlocked = selected.some((d) => byDate[d]?.status === 'blocked');
+    const hasFree = selected.some((d) => byDate[d]?.status === 'free');
+    const hasCustom = selected.some((d) => byDate[d]?.custom_price);
 
     return (
-        <div className="p-6">
-            <div className="flex items-center justify-between mb-6">
-                <h1 className="text-2xl font-bold">Calendar & Pricing</h1>
-                <Select value={selectedProperty} onValueChange={setSelectedProperty}>
-                    <SelectTrigger className="w-[200px]">
-                        <SelectValue placeholder="All properties" />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="all">All properties</SelectItem>
-                        {properties.map(p => (
-                            <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
+        <div className="p-4 md:p-8 pb-40 md:pb-8" data-testid="host-calendar">
+            <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
+                <div>
+                    <h1 className="text-2xl font-bold">Calendar</h1>
+                    <p className="text-sm text-stone-500 mt-1">Tap the first and last night to select dates, then block them or set a price. Tap a booking to see it.</p>
+                </div>
+                {properties.length > 1 && (
+                    <select value={pid} onChange={(e) => { setPid(e.target.value); setSel({ start: null, end: null }); }}
+                        className="h-10 rounded-xl border border-stone-300 bg-white px-3 text-sm max-w-full" data-testid="calendar-property">
+                        {properties.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+                    </select>
+                )}
             </div>
 
-            {/* Property Occupancy Cards - Show only first 3 */}
-            {properties.length > 0 && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                    {properties.slice(0, 3).map(property => (
-                        <Card key={property.id} className={`cursor-pointer transition-all ${
-                            selectedProperty === property.id ? 'ring-2 ring-primary' : ''
-                        }`} onClick={() => setSelectedProperty(property.id)}>
-                            <CardContent className="p-4">
-                                <h3 className="font-medium truncate">{property.name}</h3>
-                            <div className="flex items-center justify-between mt-2">
-                                <span className="text-sm text-stone-500">Base: ₹{property.basePrice}/night</span>
-                            </div>
-                        </CardContent>
-                    </Card>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+                {[['Nights booked', stats.booked], ['Requests waiting', stats.requests], ['Open nights left', stats.open], ['Booked value', inr(stats.earned)]].map(([k, v]) => (
+                    <div key={k} className={`rounded-2xl border p-3 ${k === 'Requests waiting' && v ? 'border-amber-300 bg-amber-50' : 'border-stone-200 bg-white'}`}>
+                        <p className="text-xs text-stone-500">{k}</p>
+                        <p className="text-xl font-bold mt-0.5">{v}</p>
+                    </div>
                 ))}
             </div>
-            )}
 
-            {/* Calendar */}
-            <Card>
-                <CardHeader className="flex flex-row items-center justify-between">
-                    <div className="flex items-center gap-4">
-                        <Button variant="ghost" size="icon" onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}>
-                            <ChevronLeft className="h-5 w-5" />
-                        </Button>
-                        <CardTitle>{format(currentMonth, 'MMMM yyyy')}</CardTitle>
-                        <Button variant="ghost" size="icon" onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}>
-                            <ChevronRight className="h-5 w-5" />
-                        </Button>
+            <div className="flex flex-col lg:flex-row gap-5">
+                <div className="flex-1 min-w-0 rounded-2xl border border-stone-200 bg-white p-3 md:p-5">
+                    <div className="flex items-center justify-between mb-3">
+                        <button type="button" disabled={!canGoBack} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
+                            className="p-2 rounded-full hover:bg-stone-100 disabled:opacity-30" aria-label="Previous month"><ChevronLeft className="w-5 h-5" /></button>
+                        <h2 className="font-semibold text-lg" data-testid="calendar-month">{MONTHS[month.getMonth()]} {month.getFullYear()}</h2>
+                        <button type="button" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
+                            className="p-2 rounded-full hover:bg-stone-100" aria-label="Next month"><ChevronRight className="w-5 h-5" /></button>
                     </div>
-                    <div className="flex items-center gap-4 text-sm flex-wrap">
-                        <div className="flex items-center gap-2">
-                            <div className="w-4 h-4 bg-amber-100 border border-amber-300 rounded" />
-                            <span>Pending</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <div className="w-4 h-4 bg-green-100 border border-green-300 rounded" />
-                            <span>Confirmed</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <div className="w-4 h-4 bg-stone-300 rounded" />
-                            <span>Blocked</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <div className="w-4 h-4 border-2 border-primary rounded" />
-                            <span>Custom price</span>
-                        </div>
+                    <div className="grid grid-cols-7 gap-1 md:gap-1.5 text-center text-[11px] md:text-xs font-medium text-stone-500 mb-1">
+                        {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <span key={d}>{d}</span>)}
                     </div>
-                </CardHeader>
-                <CardContent>
-                    {/* Weekday headers */}
-                    <div className="grid grid-cols-7 gap-1 mb-2">
-                        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
-                            <div key={day} className="text-center text-sm font-medium text-stone-500 py-2">
-                                {day}
-                            </div>
-                        ))}
-                    </div>
-
-                    {/* Calendar grid */}
-                    <div className="grid grid-cols-7 gap-1">
-                        {/* Empty cells for days before month start */}
-                        {Array.from({ length: monthStart.getDay() }).map((_, i) => (
-                            <div key={`empty-${i}`} className="h-24" />
-                        ))}
-
-                        {/* Days */}
-                        {daysInMonth.map(date => {
-                            const booking = getBookingForDate(date);
-                            const blocked = isBlocked(date);
-                            const dateKey = getDateKey(date);
-                            const hasCustomPrice = priceOverrides[dateKey];
-                            const price = getPriceForDate(date);
-
+                    <div className={`grid grid-cols-7 gap-1 md:gap-1.5 ${loading ? 'opacity-60' : ''}`}>
+                        {days.map((d, i) => {
+                            const inMonth = d.date.startsWith(monthKey);
+                            const isSel = selected.includes(d.date) || d.date === sel.start;
+                            const b = d.booking_id ? bookingsById[d.booking_id] : null;
+                            const firstNight = b && (b.check_in === d.date || i % 7 === 0);
                             return (
-                                <button
-                                    key={dateKey}
-                                    onClick={() => handleDateClick(date)}
-                                    className={`h-24 p-2 rounded-lg border text-left transition-all ${
-                                        blocked ? 'bg-stone-200 border-stone-300' :
-                                        booking?.status === 'pending' ? 'bg-amber-50 border-amber-300' :
-                                        booking?.status === 'confirmed' ? 'bg-green-50 border-green-300' :
-                                        booking ? 'bg-blue-50 border-blue-200' :
-                                        hasCustomPrice ? 'border-2 border-primary bg-primary/5' :
-                                        'border-stone-200 hover:border-stone-300 hover:bg-stone-50'
-                                    } ${isToday(date) ? 'ring-2 ring-primary ring-offset-2' : ''}`}
-                                >
-                                    <div className="flex items-center justify-between">
-                                        <span className={`text-sm font-medium ${
-                                            isToday(date) ? 'text-primary' : 'text-stone-700'
-                                        }`}>
-                                            {format(date, 'd')}
+                                <button key={d.date} type="button" onClick={() => onDay(d)} data-testid={`hc-${d.date}`} data-status={d.status}
+                                    className={`relative text-left rounded-lg md:rounded-xl border min-h-[58px] md:min-h-[78px] p-1 md:p-2 transition
+                                        ${STYLE[d.status] || STYLE.free} ${!inMonth ? 'opacity-35' : ''} ${d.past ? 'opacity-45 cursor-default' : ''}
+                                        ${isSel ? 'ring-2 ring-stone-900 ring-offset-1' : ''} ${d.date === today ? 'outline outline-2 outline-orange-500' : ''}`}>
+                                    <span className={`block text-xs md:text-sm font-semibold ${d.status === 'blocked' ? 'line-through text-stone-500' : ''}`}>{parse(d.date).getDate()}</span>
+                                    {d.status === 'free' || d.status === 'blocked' ? (
+                                        <span className={`block text-[10px] md:text-xs mt-0.5 ${d.custom_price ? 'text-orange-600 font-semibold' : 'text-stone-500'}`}>{inr(d.price)}</span>
+                                    ) : null}
+                                    {d.status === 'blocked' && <Lock className="absolute top-1 right-1 w-3 h-3 text-stone-500" />}
+                                    {b && firstNight && (
+                                        <span className={`block truncate text-[10px] md:text-xs font-medium mt-0.5 ${d.status === 'request' ? 'text-amber-800' : 'text-emerald-800'}`}>
+                                            {b.guest_name.split(' ')[0]}{d.status === 'request' ? ' ?' : ''}
                                         </span>
-                                        {blocked && <Lock className="h-3 w-3 text-stone-500" />}
-                                    </div>
-
-                                    {booking ? (
-                                        <div className="mt-1">
-                                            <p className="text-xs font-medium text-blue-700 truncate">
-                                                {booking.guestName}
-                                            </p>
-                                        </div>
-                                    ) : !blocked && (
-                                        <div className="mt-2">
-                                            <span className={`text-sm font-semibold ${
-                                                hasCustomPrice ? 'text-primary' : 'text-stone-600'
-                                            }`}>
-                                                ₹{price.toLocaleString('en-IN')}
-                                            </span>
-                                        </div>
                                     )}
+                                    {d.status === 'other_site' && <span className="block truncate text-[10px] md:text-xs text-stone-600 mt-0.5 capitalize">{d.source}</span>}
                                 </button>
                             );
                         })}
                     </div>
-                </CardContent>
-            </Card>
+                    <div className="mt-4"><Legend /></div>
+                </div>
 
-            {/* Price/Block Dialog */}
-            <Dialog open={showPriceDialog} onOpenChange={setShowPriceDialog}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>
-                            {selectedDate && format(selectedDate, 'EEEE, MMMM d, yyyy')}
-                        </DialogTitle>
-                    </DialogHeader>
-                    <div className="space-y-4 py-4">
-                        <div>
-                            <label className="text-sm font-medium">Price per night</label>
-                            <div className="flex items-center gap-2 mt-2">
-                                <span className="text-lg">₹</span>
-                                <Input
-                                    type="number"
-                                    value={newPrice}
-                                    onChange={(e) => setNewPrice(parseInt(e.target.value))}
-                                    className="text-lg"
-                                />
+                {/* Actions for the selected nights: a side card on desktop, a sheet at the bottom on phones */}
+                <div className={`lg:w-80 lg:shrink-0 ${selNights ? '' : 'hidden lg:block'}`}>
+                    <div className={`${selNights ? `fixed lg:static inset-x-0 ${aboveTabBar ? 'bottom-[72px]' : 'bottom-0'} z-40 rounded-t-3xl lg:rounded-2xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] lg:shadow-none` : 'rounded-2xl'} border border-stone-200 bg-white p-5`}
+                        data-testid="calendar-actions">
+                        {!selNights ? (
+                            <div className="text-sm text-stone-500 space-y-3">
+                                <CalendarDays className="w-8 h-8 text-stone-300" />
+                                <p><b className="text-stone-800">Select dates</b> to block them or change the price.</p>
+                                <p>Tap the first night, then the last night. Tap one date twice for a single night.</p>
+                                <p>Normal price: <b className="text-stone-800">{inr(data?.property?.price)}</b>{data?.property?.weekend_price ? <> · Fri/Sat: <b className="text-stone-800">{inr(data.property.weekend_price)}</b></> : null}</p>
                             </div>
-                        </div>
-                    </div>
-                    <DialogFooter className="flex gap-2">
-                        <Button
-                            variant="outline"
-                            onClick={handleToggleBlock}
-                            className={isBlocked(selectedDate) ? 'text-green-600' : 'text-red-600'}
-                        >
-                            {isBlocked(selectedDate) ? (
-                                <><Unlock className="h-4 w-4 mr-2" /> Open night</>
-                            ) : (
-                                <><Lock className="h-4 w-4 mr-2" /> Block night</>
-                            )}
-                        </Button>
-                        <Button onClick={handleSavePrice}>
-                            <DollarSign className="h-4 w-4 mr-2" /> Save price
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            {/* Booking Details Dialog */}
-            <Dialog open={showBookingDialog} onOpenChange={setShowBookingDialog}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>Booking Details</DialogTitle>
-                    </DialogHeader>
-                    {selectedBooking && (
-                        <div className="space-y-4 py-4">
-                            <div className="flex items-center justify-between">
-                                <span className="text-sm text-stone-500">Guest</span>
-                                <span className="font-medium">{selectedBooking.guestName}</span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                                <span className="text-sm text-stone-500">Property</span>
-                                <span className="font-medium">{selectedBooking.propertyName}</span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                                <span className="text-sm text-stone-500">Check-in</span>
-                                <span className="font-medium">{format(selectedBooking.startDate, 'MMM d, yyyy')}</span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                                <span className="text-sm text-stone-500">Check-out</span>
-                                <span className="font-medium">{format(selectedBooking.endDate, 'MMM d, yyyy')}</span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                                <span className="text-sm text-stone-500">Total</span>
-                                <span className="font-bold text-lg">₹{selectedBooking.totalPrice?.toLocaleString('en-IN')}</span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                                <span className="text-sm text-stone-500">Status</span>
-                                <Badge className={
-                                    selectedBooking.status === 'confirmed' ? 'bg-green-100 text-green-700' :
-                                    selectedBooking.status === 'pending' ? 'bg-amber-100 text-amber-700' :
-                                    'bg-stone-100 text-stone-700'
-                                }>
-                                    {selectedBooking.status}
-                                </Badge>
-                            </div>
-                            
-                            {selectedBooking.status === 'pending' && (
-                                <div className="flex gap-2 pt-4 border-t">
-                                    <Button 
-                                        className="flex-1 bg-green-600 hover:bg-green-700"
-                                        onClick={() => handleAcceptBooking(selectedBooking.id)}
-                                    >
-                                        <Check className="h-4 w-4 mr-2" /> Accept
-                                    </Button>
-                                    <Button 
-                                        variant="outline" 
-                                        className="flex-1 text-red-600 border-red-200 hover:bg-red-50"
-                                        onClick={() => handleRejectBooking(selectedBooking.id)}
-                                    >
-                                        <X className="h-4 w-4 mr-2" /> Decline
-                                    </Button>
+                        ) : (
+                            <div className="space-y-3">
+                                <div className="flex items-start justify-between">
+                                    <div>
+                                        <p className="font-semibold" data-testid="calendar-selection">{selNights} night{selNights > 1 ? 's' : ''} selected</p>
+                                        <p className="text-sm text-stone-500">{niceDate(selected[0])}{selNights > 1 ? ` to ${niceDate(selected[selNights - 1])}` : ''}{!sel.end ? ' · tap the last night to add more' : ''}</p>
+                                    </div>
+                                    <button type="button" onClick={() => setSel({ start: null, end: null })} className="p-1.5 rounded-full hover:bg-stone-100" aria-label="Clear selection"><X className="w-4 h-4" /></button>
                                 </div>
-                            )}
-                        </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <Button variant="outline" disabled={saving || !hasFree} onClick={() => act('block')} data-testid="cal-block"><Lock className="w-4 h-4 mr-1.5" />Block</Button>
+                                    <Button variant="outline" disabled={saving || !hasBlocked} onClick={() => act('open')} data-testid="cal-open"><Unlock className="w-4 h-4 mr-1.5" />Open</Button>
+                                </div>
+                                <div>
+                                    <label className="text-xs font-medium text-stone-600">Price per night for these dates</label>
+                                    <div className="flex gap-2 mt-1">
+                                        <div className="relative flex-1">
+                                            <IndianRupee className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400" />
+                                            <Input type="number" inputMode="numeric" min="100" className="pl-8" placeholder={String(Math.round(data?.property?.price || 0))}
+                                                value={price} onChange={(e) => setPrice(e.target.value)} data-testid="cal-price" />
+                                        </div>
+                                        <Button disabled={saving || !price} onClick={() => act('price')} className="bg-orange-600 hover:bg-orange-700" data-testid="cal-set-price">Set price</Button>
+                                    </div>
+                                </div>
+                                {hasCustom && (
+                                    <button type="button" onClick={() => act('reset_price')} disabled={saving} className="text-sm underline text-stone-600 flex items-center gap-1">
+                                        <RotateCcw className="w-3.5 h-3.5" />Use my normal price again
+                                    </button>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </div>
+
+            <Dialog open={!!booking} onOpenChange={(o) => !o && setBooking(null)}>
+                <DialogContent className="max-w-md">
+                    {booking && (
+                        <>
+                            <DialogHeader>
+                                <DialogTitle>{booking.status === 'pending' ? 'Booking request' : 'Booking'}: {booking.guest_name}</DialogTitle>
+                                <DialogDescription>{niceDate(booking.check_in)} to {niceDate(booking.check_out)} · {booking.nights} night{booking.nights > 1 ? 's' : ''}</DialogDescription>
+                            </DialogHeader>
+                            <div className="space-y-2 text-sm">
+                                <p className="flex items-center gap-2"><Users className="w-4 h-4 text-stone-400" />{booking.guests || 1} guest{(booking.guests || 1) > 1 ? 's' : ''}</p>
+                                <p>Guest paid: <b>{inr(booking.total_price)}</b>{booking.payment_status === 'unpaid' ? ' (payment not finished yet)' : ''}</p>
+                                {booking.host_payout != null && <p>You get: <b className="text-emerald-700">{inr(booking.host_payout)}</b> (0% commission)</p>}
+                                <p>Status: <b>{booking.status === 'pending' ? 'Waiting for your reply' : booking.status === 'confirmed' ? 'Confirmed' : 'Completed'}</b></p>
+                            </div>
+                            <div className="flex flex-wrap gap-2 pt-2">
+                                {booking.status === 'pending' && booking.payment_status !== 'unpaid' && (
+                                    <>
+                                        <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={() => reply(true)} data-testid="cal-accept">Accept</Button>
+                                        <Button variant="outline" onClick={() => reply(false)}>Decline</Button>
+                                    </>
+                                )}
+                                <Button variant="ghost" onClick={() => { window.location.href = '/host/dashboard?tab=chat'; }}><MessageSquare className="w-4 h-4 mr-1.5" />Message guest</Button>
+                            </div>
+                        </>
                     )}
                 </DialogContent>
             </Dialog>
         </div>
     );
-};
-
-export default HostCalendarPricing;
+}

@@ -14,13 +14,15 @@ import ReportDialog from './safety/ReportDialog';
 
 const ChatWindow = ({ 
     bookingId, 
+    propertyId,
     conversationId: initialConversationId,
+    starter,
     onClose,
     currentUser,
     isOpen = true
 }) => {
     const [messages, setMessages] = useState([]);
-    const [newMessage, setNewMessage] = useState('');
+    const [newMessage, setNewMessage] = useState(starter || '');
     const [loading, setLoading] = useState(true);
     const [sending, setSending] = useState(false);
     const [conversation, setConversation] = useState(null);
@@ -30,7 +32,7 @@ const ChatWindow = ({
     const pollIntervalRef = useRef(null);
 
     useEffect(() => {
-        if (isOpen && bookingId) {
+        if (isOpen && (bookingId || propertyId || initialConversationId)) {
             initializeChat();
         }
         return () => {
@@ -38,7 +40,7 @@ const ChatWindow = ({
                 clearInterval(pollIntervalRef.current);
             }
         };
-    }, [isOpen, bookingId]);
+    }, [isOpen, bookingId, propertyId, initialConversationId]); // eslint-disable-line
 
     useEffect(() => {
         scrollToBottom();
@@ -53,15 +55,15 @@ const ChatWindow = ({
             setLoading(true);
             const token = localStorage.getItem('token');
             
-            console.log('Initializing chat for booking:', bookingId);
             
-            // Create or get conversation
-            const convRes = await axios.post(`${API}/conversations`, 
-                { booking_id: bookingId },
-                { headers: { Authorization: `Bearer ${token}` }}
-            );
+            const auth = { headers: { Authorization: `Bearer ${token}` } };
+            // Booking chat, chat with the host before booking (listing), or an existing conversation
+            const convRes = bookingId
+                ? await axios.post(`${API}/conversations`, { booking_id: bookingId }, auth)
+                : propertyId
+                    ? await axios.post(`${API}/conversations/inquiry`, { property_id: propertyId }, auth)
+                    : await axios.get(`${API}/conversations/${initialConversationId}`, auth);
             
-            console.log('Conversation response:', convRes.data);
             setConversation(convRes.data);
             setConversationId(convRes.data.id);
             
@@ -76,7 +78,7 @@ const ChatWindow = ({
         } catch (error) {
             console.error('Failed to initialize chat', error);
             console.error('Error response:', error.response?.data);
-            toast.error('Failed to load chat');
+            toast.error(error.response?.data?.detail || 'Failed to load chat');
         } finally {
             setLoading(false);
         }
@@ -208,8 +210,16 @@ const ChatWindow = ({
                         <div className="w-16 h-16 bg-stone-100 rounded-full flex items-center justify-center mb-4">
                             <MessageSquare className="h-8 w-8 text-stone-400" />
                         </div>
-                        <h4 className="font-medium text-stone-900 mb-1">No messages yet</h4>
-                        <p className="text-sm text-stone-500">Start the conversation!</p>
+                        <h4 className="font-medium text-stone-900 mb-1">{conversation?.kind === 'inquiry' && !iAmHost ? `Ask ${otherPartyName || 'the host'} anything` : 'No messages yet'}</h4>
+                        <p className="text-sm text-stone-500 px-6">{conversation?.kind === 'inquiry' && !iAmHost ? 'Dates, parking, early check-in, food… Hosts usually reply within a few hours.' : 'Start the conversation!'}</p>
+                        {conversation?.kind === 'inquiry' && !iAmHost && (
+                            <div className="mt-4 flex flex-wrap justify-center gap-2 px-4" data-testid="chat-suggestions">
+                                {['Is it available on my dates?', 'Is parking available?', 'Can I check in early?', 'Are meals available?'].map((q) => (
+                                    <button key={q} type="button" onClick={() => setNewMessage(q)}
+                                        className="rounded-full border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:border-stone-500 !min-h-0">{q}</button>
+                                ))}
+                            </div>
+                        )}
                     </div>
                 ) : (
                     <div className="space-y-4">

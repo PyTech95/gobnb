@@ -34,6 +34,7 @@ import AccountSettings from '../components/features/AccountSettings';
 import PropertyGridCard from '../components/features/PropertyGridCard';
 import ArrivalGuide from '../components/features/ArrivalGuide';
 import { GuestBottomNav } from '../components/MobileAppLayout';
+import HostChatDialog from '../components/features/HostChatDialog';
 import { isNativeApp } from '../lib/native';
 import { ChevronLeft, Headphones } from 'lucide-react';
 import { openSupport } from '../components/SupportWidget';
@@ -64,6 +65,8 @@ const GuestDashboard = () => {
     const [cancelBooking, setCancelBooking] = useState(null);
     const [reviewBooking, setReviewBooking] = useState(null);
     const [saved, setSaved] = useState(null);
+    const [convs, setConvs] = useState(null);
+    const [openConv, setOpenConv] = useState(null);
     const [isPhone, setIsPhone] = useState(() => isNativeApp || window.innerWidth < 768);
     useEffect(() => {
         const r = () => setIsPhone(isNativeApp || window.innerWidth < 768);
@@ -77,6 +80,7 @@ const GuestDashboard = () => {
 
     useEffect(() => {
         if (view === 'saved') api.get('/wishlist').then(r => setSaved(r.data)).catch(() => setSaved([]));
+        if (view === 'messages') api.get('/conversations').then(r => setConvs((r.data || []).filter(c => String(c.guest_id) === String(user?.id || user?._id)))).catch(() => setConvs([]));
     }, [view]);
 
     useEffect(() => {
@@ -314,13 +318,39 @@ const GuestDashboard = () => {
             {/* Main Content */}
             <main className="max-w-7xl mx-auto px-4 lg:px-8 py-6 md:py-8 pb-24 md:pb-8">
                 <div className="flex gap-2 mb-6 overflow-x-auto">
-                    {[['trips', 'Trips'], ['saved', 'Saved'], ['account', 'Account']].map(([k, label]) => (
+                    {[['trips', 'Trips'], ['messages', 'Messages'], ['saved', 'Saved'], ['account', 'Account']].map(([k, label]) => (
                         <button key={k} onClick={() => setView(k)}
                             className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap ${view === k ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-700'}`}>
                             {label}
                         </button>
                     ))}
                 </div>
+                {view === 'messages' && (
+                    <div data-testid="guest-messages">
+                        <h1 className="text-2xl md:text-3xl font-bold text-stone-900 mb-6">Messages</h1>
+                        {convs === null ? <div className="bg-stone-100 h-40 rounded-xl animate-pulse" /> :
+                         convs.length === 0 ? <EmptyState message="No messages yet" icon={MessageSquare} /> : (
+                            <div className="bg-white rounded-2xl border border-stone-200 divide-y divide-stone-100 overflow-hidden">
+                                {convs.map(c => (
+                                    <button key={c.id} onClick={() => setOpenConv(c)} className="w-full flex items-center gap-3 p-4 text-left hover:bg-stone-50" data-testid="guest-conversation">
+                                        {c.property_image ? <img src={c.property_image} alt="" className="h-12 w-12 rounded-xl object-cover bg-stone-100 shrink-0" onError={(e) => { e.target.style.visibility = 'hidden'; }} />
+                                            : <span className="h-12 w-12 rounded-xl bg-primary/10 text-primary font-bold flex items-center justify-center shrink-0">{(c.host_name || 'H').charAt(0)}</span>}
+                                        <span className="flex-1 min-w-0">
+                                            <span className="flex items-center justify-between gap-2">
+                                                <span className="font-semibold text-stone-900 truncate">{c.host_name || 'Host'}</span>
+                                                {c.last_message_time && <span className="text-[11px] text-stone-400 shrink-0">{format(new Date(c.last_message_time), 'd MMM')}</span>}
+                                            </span>
+                                            <span className="block text-xs text-stone-500 truncate">{c.property_name}{c.kind === 'inquiry' ? ' · Enquiry' : ''}</span>
+                                            <span className={`block text-sm truncate ${c.unread_count ? 'font-semibold text-stone-900' : 'text-stone-600'}`}>{c.last_message || 'No messages yet'}</span>
+                                        </span>
+                                        {c.unread_count > 0 && <span className="h-5 min-w-5 px-1.5 rounded-full bg-primary text-white text-[11px] font-bold flex items-center justify-center">{c.unread_count}</span>}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                        <HostChatDialog open={!!openConv} onOpenChange={(v) => { if (!v) { setOpenConv(null); setSearchParams({ view: 'messages' }, { replace: true }); api.get('/conversations').then(r => setConvs((r.data || []).filter(c => String(c.guest_id) === String(user?.id || user?._id)))).catch(() => {}); } }} conversationId={openConv?.id} />
+                    </div>
+                )}
                 {view === 'saved' && (
                     <div>
                         <div className="flex items-center justify-between gap-3 mb-6">

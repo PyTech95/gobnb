@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import {
   Loader2, ShieldCheck, FlaskConical, CheckCircle2, Zap, ChevronLeft, X, Lock, Headphones,
-  CalendarCheck, Clock3, Users, BadgePercent, Info, ChevronDown, Wallet, CreditCard, Landmark, Smartphone,
+  CalendarCheck, Clock3, Users, BadgePercent, Info, MessageCircle, Wallet, CreditCard, Landmark, Smartphone,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { createOrder, completeDemoPayment, openRazorpay } from '../../lib/payments';
@@ -78,7 +78,7 @@ const Section = ({ title, children, right }) => (
  */
 export default function PaymentDialog({
   open, onOpenChange, booking, propertyTitle, image, instant, onPaid,
-  cancellationPolicy, checkInTime, checkOutTime,
+  cancellationPolicy, checkInTime, checkOutTime, onMessageHost,
 }) {
   const [order, setOrder] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -183,6 +183,11 @@ export default function PaymentDialog({
                       : <p className="mt-1 text-xs text-stone-600">Host confirms within 24 hours</p>}
                   </div>
                 </div>
+                {onMessageHost && (
+                  <button type="button" onClick={onMessageHost} className="mt-4 w-full flex items-center justify-center gap-2 h-11 rounded-xl border border-stone-300 text-sm font-semibold text-stone-800 hover:border-stone-500" data-testid="checkout-message-host">
+                    <MessageCircle className="h-4 w-4" />Questions before you pay? Message the host
+                  </button>
+                )}
               </Section>
 
               {/* Trip */}

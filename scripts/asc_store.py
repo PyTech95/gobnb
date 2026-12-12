@@ -50,10 +50,17 @@ For hosts: 0% commission
 
 Need help? Write to support@gobnb.co.in or visit https://gobnb.co.in"""
 REVIEW_NOTES = (
-    "GoBnB is a marketplace for booking homestays and villas in India. Browsing works without "
-    "an account. Guest demo account: rahul@gmail.com. Host demo account: host@gobnb.com "
-    "(same password as the guest account). Payments in this build run in demo mode, so no real "
-    "money is charged. Hotel stays are real-world services paid outside in-app purchase."
+    "PURPOSE: GoBnB is a marketplace for short stays in India (homestays, villas, hotels). Travellers find and book "
+    "verified stays and chat with the host; owners list for free and manage bookings, calendar and earnings.\n"
+    "ACCESS: Browsing works without an account. Guest demo: rahul@gmail.com. Host demo: host@gobnb.com (same password). "
+    "Sign-up shows a demo OTP on screen. Payments run in DEMO mode (no real money). Host tools are under Menu.\n"
+    "UGC SAFETY: 'Report' link on every review, received chat message and listing; chat menu (three dots) > Block; "
+    "Profile > Blocked people; reports reviewed by our team within 24 hours; zero-tolerance Terms at gobnb.co.in/terms.\n"
+    "ACCOUNT DELETION: Profile > Delete account.\n"
+    "SERVICES: own API (gobnb.co.in), Razorpay (payments), MSG91 (SMS OTP), SMTP email, Google Maps links, "
+    "Unsplash photos for sample listings, Anthropic Claude for optional support assistant.\n"
+    "REGIONS: India only, same features for all users.\n"
+    "IN-APP PURCHASE: none. Stays are real-world services paid outside IAP (3.1.3(e))."
 )
 
 

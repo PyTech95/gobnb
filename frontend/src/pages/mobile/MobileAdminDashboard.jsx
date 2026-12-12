@@ -12,6 +12,7 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { MobileCard } from '../../components/MobileAppLayout';
+import { canSee } from '../../lib/adminAccess';
 
 // Import sub-components
 import PropertyApproval from '../admin/PropertyApproval';
@@ -32,10 +33,12 @@ const MobileAdminDashboard = () => {
     const navigate = useNavigate();
     const [activeTab, setActiveTab] = useState('home');
     const [st, setSt] = useState(null);
+    const isSuper = user?.role === 'super_admin';
+    const seesStats = canSee(user, 'home');
 
     useEffect(() => {
-        if (activeTab === 'home') api.get('/admin/stats').then((r) => setSt(r.data)).catch(() => {});
-    }, [activeTab]);
+        if (activeTab === 'home' && seesStats) api.get('/admin/stats').then((r) => setSt(r.data)).catch(() => {});
+    }, [activeTab, seesStats]);
 
     const handleLogout = () => {
         logout();
@@ -49,7 +52,7 @@ const MobileAdminDashboard = () => {
         { id: 'users', icon: Users, label: 'Users' },
         { id: 'reports', icon: BarChart3, label: 'Reports' },
         { id: 'profile', icon: User, label: 'Profile' },
-    ];
+    ].filter((t) => t.id === 'home' || t.id === 'profile' || (t.id === 'users' ? canSee(user, 'hosts') || canSee(user, 'guests') || isSuper : canSee(user, t.id)));
 
     // Admin stats (live)
     const n = (v) => (st ? v : '–');
@@ -73,7 +76,7 @@ const MobileAdminDashboard = () => {
         { id: 'visitors', icon: LineChart, label: 'Visitor analytics', badge: '' },
         { id: 'disputes', icon: MessageSquare, label: 'Disputes', badge: '' },
         { id: 'settings', icon: Settings, label: 'Payments & settings', badge: '' },
-    ];
+    ].filter((m) => canSee(user, m.id));
 
     const renderHomeTab = () => (
         <div className="p-4 space-y-6">
@@ -87,7 +90,7 @@ const MobileAdminDashboard = () => {
                         </AvatarFallback>
                     </Avatar>
                     <div className="flex-1 text-white">
-                        <p className="text-sm opacity-80">Super Admin</p>
+                        <p className="text-sm opacity-80">{isSuper ? 'Super Admin' : 'Admin'}</p>
                         <h2 className="text-xl font-bold">{user?.name || 'Admin'}</h2>
                     </div>
 
@@ -95,7 +98,7 @@ const MobileAdminDashboard = () => {
             </MobileCard>
 
             {/* Stats Grid */}
-            <div className="grid grid-cols-2 gap-3">
+            {seesStats && <div className="grid grid-cols-2 gap-3">
                 {stats.map((stat, idx) => {
                     const Icon = stat.icon;
                     return (
@@ -116,7 +119,7 @@ const MobileAdminDashboard = () => {
                         </MobileCard>
                     );
                 })}
-            </div>
+            </div>}
 
             {/* Quick Menu */}
             <div>
@@ -149,7 +152,7 @@ const MobileAdminDashboard = () => {
             </div>
 
             {/* Money summary */}
-            <div>
+            {seesStats && <div>
                 <h3 className="text-sm font-medium text-stone-500 mb-3">Money</h3>
                 <MobileCard>
                     <div className="divide-y divide-stone-100 text-sm">
@@ -166,14 +169,14 @@ const MobileAdminDashboard = () => {
                         ))}
                     </div>
                 </MobileCard>
-            </div>
+            </div>}
         </div>
     );
 
     const renderUsersTab = () => (
         <div className="p-4 space-y-4">
             <MobileCard>
-                <button
+                {canSee(user, 'hosts') && <button
                     onClick={() => setActiveTab('hosts')}
                     className="w-full flex items-center gap-4 p-4 border-b border-stone-100"
                 >
@@ -182,11 +185,11 @@ const MobileAdminDashboard = () => {
                     </div>
                     <div className="flex-1 text-left">
                         <p className="font-bold">Manage Hosts</p>
-                        <p className="text-sm text-stone-500">45 active hosts</p>
+                        <p className="text-sm text-stone-500">View and block hosts</p>
                     </div>
                     <ChevronRight className="h-5 w-5 text-stone-400" />
-                </button>
-                <button
+                </button>}
+                {canSee(user, 'guests') && <button
                     onClick={() => setActiveTab('guests')}
                     className="w-full flex items-center gap-4 p-4 border-b border-stone-100"
                 >
@@ -195,11 +198,11 @@ const MobileAdminDashboard = () => {
                     </div>
                     <div className="flex-1 text-left">
                         <p className="font-bold">Manage Guests</p>
-                        <p className="text-sm text-stone-500">230 registered guests</p>
+                        <p className="text-sm text-stone-500">View and block guests</p>
                     </div>
                     <ChevronRight className="h-5 w-5 text-stone-400" />
-                </button>
-                <button
+                </button>}
+                {isSuper && <button
                     onClick={() => setActiveTab('subadmins')}
                     className="w-full flex items-center gap-4 p-4"
                 >
@@ -211,7 +214,7 @@ const MobileAdminDashboard = () => {
                         <p className="text-sm text-stone-500">Manage admin roles</p>
                     </div>
                     <ChevronRight className="h-5 w-5 text-stone-400" />
-                </button>
+                </button>}
             </MobileCard>
         </div>
     );
@@ -230,12 +233,12 @@ const MobileAdminDashboard = () => {
                 <p className="text-sm text-stone-500">{user?.email}</p>
                 <div className="inline-flex items-center gap-1 mt-2 px-3 py-1 bg-stone-900 text-white rounded-full text-xs">
                     <Shield className="h-3 w-3" />
-                    Super Admin
+                    {isSuper ? 'Super Admin' : 'Admin'}
                 </div>
             </MobileCard>
 
             {/* Menu Items */}
-            <MobileCard>
+            {isSuper && <MobileCard>
                 <button 
                     onClick={() => setActiveTab('settings')}
                     className="w-full flex items-center gap-4 p-4 border-b border-stone-100"
@@ -249,7 +252,7 @@ const MobileAdminDashboard = () => {
                     <span className="flex-1 text-left font-medium">Sub-Admin Roles</span>
                     <ChevronRight className="h-5 w-5 text-stone-400" />
                 </button>
-            </MobileCard>
+            </MobileCard>}
 
             {/* Logout */}
             <Button 
@@ -264,6 +267,7 @@ const MobileAdminDashboard = () => {
     );
 
     const renderContent = () => {
+        if (!canSee(user, activeTab)) return renderHomeTab();
         switch (activeTab) {
             case 'home':
                 return renderHomeTab();

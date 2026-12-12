@@ -33,7 +33,7 @@ from fastapi.responses import Response
 from motor.motor_asyncio import AsyncIOMotorGridFSBucket
 from pydantic import BaseModel, Field
 
-from server import User, db, get_current_user, logger, oid, prop_query
+from server import User, has_perm, db, get_current_user, logger, oid, prop_query
 from features import (PUBLIC_API_URL, _decrypt, _encrypt, _mask, _process_image, clean, fs_bucket,
                       notify, now_utc)
 import ai_helper
@@ -669,7 +669,7 @@ async def my_documents(current_user: User = Depends(get_current_user)):
 @router.get("/documents/{doc_id}/file")
 async def document_file(doc_id: str, current_user: User = Depends(get_current_user)):
     doc = await db.host_documents.find_one({"id": doc_id})
-    if not doc or (doc["host_id"] != str(current_user.id) and current_user.role not in ("super_admin", "admin")):
+    if not doc or (doc["host_id"] != str(current_user.id) and not has_perm(current_user, "host_verification")):
         raise HTTPException(status_code=404, detail="Not found")
     stream = await docs_bucket.open_download_stream(ObjectId(doc["file_id"]))
     return Response(await stream.read(), media_type=doc["content_type"], headers={"Cache-Control": "private, no-store"})
@@ -677,7 +677,7 @@ async def document_file(doc_id: str, current_user: User = Depends(get_current_us
 
 @router.get("/admin/documents")
 async def admin_documents(status: str = "all", current_user: User = Depends(get_current_user)):
-    if current_user.role not in ("super_admin", "admin"):
+    if not has_perm(current_user, "host_verification"):
         raise HTTPException(status_code=403, detail="Admin access required")
     q: dict = {"replaced": {"$ne": True}}
     if status != "all":
@@ -696,7 +696,7 @@ class DecisionIn(BaseModel):
 
 @router.post("/admin/documents/{doc_id}/decision")
 async def admin_document_decision(doc_id: str, data: DecisionIn, current_user: User = Depends(get_current_user)):
-    if current_user.role not in ("super_admin", "admin"):
+    if not has_perm(current_user, "host_verification"):
         raise HTTPException(status_code=403, detail="Admin access required")
     doc = await db.host_documents.find_one({"id": doc_id})
     if not doc:
@@ -712,7 +712,7 @@ async def admin_document_decision(doc_id: str, data: DecisionIn, current_user: U
 
 @router.post("/admin/documents/{doc_id}/reverify")
 async def admin_document_reverify(doc_id: str, current_user: User = Depends(get_current_user)):
-    if current_user.role not in ("super_admin", "admin"):
+    if not has_perm(current_user, "host_verification"):
         raise HTTPException(status_code=403, detail="Admin access required")
     await db.host_documents.update_one({"id": doc_id}, {"$set": {"status": "checking"}})
     asyncio.create_task(_verify_document(doc_id))

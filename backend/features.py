@@ -26,6 +26,7 @@ from motor.motor_asyncio import AsyncIOMotorGridFSBucket
 from pydantic import BaseModel, Field
 
 from server import (  # noqa: E402  (circular import is safe: server is fully loaded)
+    require_perm, has_perm,
     User,
     _has_date_conflict,
     _has_date_conflict_excluding,
@@ -392,6 +393,8 @@ async def _mark_paid(booking: dict, payment_id: str, order_id: str, method: str)
             and not await _has_date_conflict_excluding(booking):
         await db.bookings.update_one(booking_key(booking), {"$set": {
             "status": "confirmed", "confirmed_at": now_utc().isoformat(), "instant_booked": True}})
+        from auto_payouts import schedule_transfer
+        await schedule_transfer(booking)
         await notify(booking.get("guest_id"), "booking_confirmed", "Booking confirmed!",
                      f"Your stay at {title} is confirmed (Instant Book).", "/dashboard", email=False)
         await notify(booking.get("host_id"), "booking_confirmed", "New Instant Book reservation",
@@ -562,6 +565,9 @@ async def cancel_booking(booking_id: str, data: CancelIn = CancelIn(), current_u
         "cancel_reason": data.reason or "",
         "cancelled_at": now_utc().isoformat(),
     }})
+    # Take back an automatic (Route) host payout first, so the refund has the money.
+    from auto_payouts import reverse_transfer
+    await reverse_transfer(booking, data.reason or "Booking cancelled")
     refund = await refund_booking(booking, r["amount"], data.reason or "Booking cancelled", uid)
     title = (prop or {}).get("title", "the property")
     other = booking.get("host_id") if booking.get("guest_id") == uid else booking.get("guest_id")
@@ -989,9 +995,11 @@ def payout_amount(b: dict) -> float:
 
 
 def payout_status(b: dict, now=None) -> str:
-    """paid_out (admin sent it), due (guest has checked in), or upcoming."""
+    """paid_out (sent), scheduled (automatic Route payout), due (guest has checked in), or upcoming."""
     if b.get("payout_status") == "paid":
         return "paid_out"
+    if b.get("payout_status") == "scheduled":
+        return "scheduled"  # automatic Razorpay Route payout, released after check-in
     now = now or now_utc()
     ci = _to_utc(b.get("check_in"))
     return "due" if ci and ci <= now else "upcoming"
@@ -1032,6 +1040,8 @@ async def host_earnings(current_user: User = Depends(get_current_user)):
             "payout": payout,
             "status": pstatus,
             "payout_reference": b.get("payout_reference"),
+            "payout_method": b.get("payout_method") or "manual",
+            "auto_release_at": b.get("payout_release_at"),
         })
     items.sort(key=lambda x: x["check_in"], reverse=True)
     trend = []
@@ -1124,8 +1134,7 @@ async def host_stats(current_user: User = Depends(get_current_user)):
 
 @router.get("/admin/refunds")
 async def admin_refunds(current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "payouts")
     rows = await db.refunds.find({"status": {"$ne": "not_required"}}, {"_id": 0}).sort("created_at", -1).to_list(500)
     for r in rows:
         g = await db.users.find_one({"_id": oid(r.get("guest_id"))})
@@ -1140,8 +1149,7 @@ async def admin_refunds(current_user: User = Depends(get_current_user)):
 @router.post("/admin/refunds/{refund_id}/approve")
 async def admin_retry_refund(refund_id: str, current_user: User = Depends(get_current_user)):
     """Retry a refund that failed at the payment provider."""
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "payouts")
     r = await db.refunds.find_one({"id": refund_id})
     if not r:
         raise HTTPException(status_code=404, detail="Refund not found")
@@ -1155,8 +1163,7 @@ async def admin_retry_refund(refund_id: str, current_user: User = Depends(get_cu
 
 @router.post("/admin/refunds/{refund_id}/reject")
 async def admin_reject_refund(refund_id: str, current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "payouts")
     await db.refunds.update_one({"id": refund_id, "status": "failed"}, {"$set": {"status": "no_refund"}})
     return {"message": "Refund closed"}
 
@@ -1342,7 +1349,7 @@ async def _payable_bookings(query: Optional[dict] = None) -> list:
 async def admin_payouts(current_user: User = Depends(get_current_user)):
     """One payout per paid stay. It becomes due once the guest checks in; the admin sends the
     money by bank/UPI and marks it paid with the transfer reference."""
-    _require_super(current_user)
+    require_perm(current_user, "payouts")
     now = now_utc()
     hosts = {}
     out = []
@@ -1368,7 +1375,11 @@ async def admin_payouts(current_user: User = Depends(get_current_user)):
             "check_in": b.get("check_in"),
             "checkout_date": b.get("check_out"),
             "payment_status": b.get("payment_status"),
-            "status": {"paid_out": "completed", "due": "pending", "upcoming": "upcoming"}[payout_status(b, now)],
+            "status": {"paid_out": "completed", "due": "pending", "upcoming": "upcoming", "scheduled": "scheduled"}[payout_status(b, now)],
+            "payout_method": b.get("payout_method") or "manual",
+            "auto_release_at": b.get("payout_release_at"),
+            "auto_error": b.get("payout_auto_error"),
+            "route_transfer_id": b.get("route_transfer_id"),
             "reference": b.get("payout_reference"),
             "paid_at": b.get("payout_at"),
             "bank": {
@@ -1387,12 +1398,14 @@ class MarkPaidIn(BaseModel):
 
 @router.post("/admin/payouts/{booking_id}/mark-paid")
 async def admin_mark_payout_paid(booking_id: str, data: MarkPaidIn, current_user: User = Depends(get_current_user)):
-    _require_super(current_user)
+    require_perm(current_user, "payouts")
     b = await find_booking(booking_id)
     if not b or b.get("status") not in ("confirmed", "completed") or b.get("payment_status") not in ("paid", "partially_refunded"):
         raise HTTPException(status_code=404, detail="No payable booking found")
     if b.get("payout_status") == "paid":
         raise HTTPException(status_code=400, detail="This payout is already marked as paid")
+    if b.get("payout_status") == "scheduled":
+        raise HTTPException(status_code=400, detail="This payout is already being sent automatically by Razorpay")
     amount = payout_amount(b)
     await db.bookings.update_one(booking_key(b), {"$set": {
         "payout_status": "paid", "payout_reference": data.reference.strip(),
@@ -1405,7 +1418,7 @@ async def admin_mark_payout_paid(booking_id: str, data: MarkPaidIn, current_user
 
 @router.get("/admin/wallet-stats")
 async def admin_wallet_stats(current_user: User = Depends(get_current_user)):
-    _require_super(current_user)
+    require_perm(current_user, "payouts")
     now = now_utc()
     rows = await _payable_bookings()
     commission = fees = pending = completed = 0.0
@@ -1433,7 +1446,7 @@ async def admin_wallet_stats(current_user: User = Depends(get_current_user)):
 
 @router.get("/admin/stats")
 async def admin_stats(current_user: User = Depends(get_current_user)):
-    _require_super(current_user)
+    require_perm(current_user, "reports")
     now = now_utc()
     ps = await get_pay_settings()
     paid = await _payable_bookings()

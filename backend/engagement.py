@@ -18,7 +18,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from server import User, _to_utc, db, get_current_user, logger, oid, optional_user, prop_query, ws_manager
+from server import User, has_perm, require_perm, _to_utc, db, get_current_user, logger, oid, optional_user, prop_query, ws_manager
 from features import PUBLIC_WEB_URL, clean, notify, now_utc
 import ai_helper
 
@@ -30,7 +30,8 @@ def _iso(d: datetime) -> str:
 
 
 def _is_admin(u: User) -> bool:
-    return u.role in ("super_admin", "admin")
+    """Support agent: super admin, or a sub-admin given the Support inbox."""
+    return has_perm(u, "support")
 
 
 async def _admin_ids() -> List[str]:
@@ -442,8 +443,7 @@ async def _top(coll, match: dict, field: str, n: int = 8) -> list:
 
 @router.get("/admin/analytics/overview")
 async def analytics_overview(days: int = 7, current_user: User = Depends(get_current_user)):
-    if not _is_admin(current_user):
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "reports")
     days = max(1, min(days, 365))
     since = _since(days)
     ev = {"ts": {"$gte": since}}
@@ -505,8 +505,7 @@ async def _top_properties(ev: dict) -> list:
 
 @router.get("/admin/analytics/visitors")
 async def analytics_visitors(limit: int = 100, signed_in: bool = False, q: str = "", current_user: User = Depends(get_current_user)):
-    if not _is_admin(current_user):
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "reports")
     query: dict = {}
     if signed_in:
         query["user_id"] = {"$ne": None}
@@ -522,8 +521,7 @@ async def analytics_visitors(limit: int = 100, signed_in: bool = False, q: str =
 @router.get("/admin/analytics/journey")
 async def analytics_journey(vid: Optional[str] = None, user_id: Optional[str] = None, current_user: User = Depends(get_current_user)):
     """Timeline for one visitor or user: pages, searches, listings viewed, bookings, stays, reviews, support chats."""
-    if not _is_admin(current_user):
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "reports")
     if not vid and not user_id:
         raise HTTPException(status_code=400, detail="vid or user_id required")
     visitor = None

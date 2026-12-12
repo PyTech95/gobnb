@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from server import User, db, get_current_user, oid
+from server import User, has_perm, db, get_current_user, oid
 from features import PUBLIC_WEB_URL, find_booking, money
 
 router = APIRouter(prefix="/api")
@@ -132,7 +132,7 @@ async def _invoice_settings() -> InvoiceSettings:
 
 
 def _require_admin(u: User):
-    if u.role not in ADMIN_ROLES:
+    if u.role != "super_admin":  # settings stay with the super admin
         raise HTTPException(status_code=403, detail="Admins only")
 
 
@@ -178,7 +178,7 @@ async def booking_invoice(booking_id: str, current_user: User = Depends(get_curr
     if not booking:
         raise HTTPException(status_code=404, detail="Booking not found")
     uid = str(current_user.id)
-    if uid not in (booking.get("guest_id"), booking.get("host_id")) and current_user.role not in ADMIN_ROLES:
+    if uid not in (booking.get("guest_id"), booking.get("host_id")) and not (has_perm(current_user, "bookings") or has_perm(current_user, "payouts")):
         raise HTTPException(status_code=403, detail="Not your booking")
     if booking.get("payment_status") in (None, "", "unpaid"):
         raise HTTPException(status_code=400, detail="The invoice is ready once the booking is paid.")
@@ -197,6 +197,7 @@ async def booking_invoice(booking_id: str, current_user: User = Depends(get_curr
     fee_base = money(fee - fee_gst)
     half = money(fee_gst / 2)
     refund = money(booking.get("refund_amount") or 0)
+    discount = money(booking.get("discount_amount") or 0) if booking.get("nights_total") else 0.0
 
     return {
         "invoice_number": invoice_number(booking),
@@ -217,7 +218,9 @@ async def booking_invoice(booking_id: str, current_user: User = Depends(get_curr
         "guests": booking.get("guests") or 1,
         "lines": [
             {"label": f"Stay: {nights} night{'s' if nights != 1 else ''} (collected on behalf of the host)",
-             "amount": subtotal, "kind": "stay"},
+             "amount": money(booking.get("nights_total")) if discount else subtotal, "kind": "stay"},
+            *([{"label": f"Long-stay discount ({booking.get('discount_percent') or 0:g}%)",
+                "amount": -discount, "kind": "discount"}] if discount else []),
             {"label": "GoBnB service fee", "amount": fee_base, "kind": "fee"},
             *([{"label": f"CGST {s.fee_gst_percent / 2:g}% on service fee", "amount": half, "kind": "tax"},
                {"label": f"SGST {s.fee_gst_percent / 2:g}% on service fee", "amount": money(fee_gst - half), "kind": "tax"}]

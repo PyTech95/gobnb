@@ -58,6 +58,20 @@ async def price_overrides(prop: dict, start: date, end: date) -> dict:
     return out
 
 
+def stay_discount_percent(prop: dict, nights: int) -> float:
+    """Host's long-stay discount: monthly for 28+ nights, weekly for 7+ nights."""
+    def pct(key):
+        try:
+            return max(0.0, min(90.0, float(prop.get(key) or 0)))
+        except (TypeError, ValueError):
+            return 0.0
+    if nights >= 28 and pct("monthly_discount"):
+        return pct("monthly_discount")
+    if nights >= 7:
+        return pct("weekly_discount")
+    return 0.0
+
+
 async def nightly_prices(prop: dict, check_in: date, nights: int) -> List[float]:
     """Price of each night of a stay: host's price for that date, else weekend price, else base."""
     end = check_in + timedelta(days=nights)

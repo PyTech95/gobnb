@@ -43,7 +43,7 @@ const amenityIcon = (name) => (AMENITY_ICONS.find(([re]) => re.test(name || ''))
 const today = () => new Date().toISOString().split('T')[0];
 
 /** Dates, guests, price breakdown and Reserve. Desktop: sticky card. Phone: bottom sheet. */
-function BookingPanel({ property, checkIn, setCheckIn, checkOut, setCheckOut, unavailable, nightPrices = {}, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve }) {
+function BookingPanel({ property, nightsTotal = 0, discountPercent = 0, discountAmount = 0, checkIn, setCheckIn, checkOut, setCheckOut, unavailable, nightPrices = {}, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve }) {
     const maxGuests = property.max_guests || 4;
     const [open, setOpen] = useState(false);
     const nice = (v) => (v ? new Date(v + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Add date');
@@ -103,7 +103,10 @@ function BookingPanel({ property, checkIn, setCheckIn, checkOut, setCheckOut, un
 
             {nights > 0 && (
                 <div className="mt-5 pt-5 border-t border-stone-200 space-y-3 text-stone-700" data-testid="price-breakdown">
-                    <div className="flex justify-between"><span>{subtotal === property.price_per_night * nights ? `${formatINR(property.price_per_night)} × ${nights} night${nights > 1 ? 's' : ''}` : `${nights} night${nights > 1 ? 's' : ''} (prices vary by date)`}</span><span>{formatINR(subtotal)}</span></div>
+                    <div className="flex justify-between"><span>{nightsTotal === property.price_per_night * nights ? `${formatINR(property.price_per_night)} × ${nights} night${nights > 1 ? 's' : ''}` : `${nights} night${nights > 1 ? 's' : ''} (prices vary by date)`}</span><span>{formatINR(nightsTotal)}</span></div>
+                    {discountAmount > 0 && (
+                        <div className="flex justify-between text-emerald-700" data-testid="stay-discount"><span>{nights >= 28 && discountPercent === Number(property.monthly_discount) ? 'Monthly' : 'Weekly'} stay discount ({discountPercent}%)</span><span>− {formatINR(discountAmount)}</span></div>
+                    )}
                     <div className="flex justify-between"><span>GoBnB service fee ({feePercent}%)</span><span>{formatINR(serviceFee)}</span></div>
                     <div className="flex justify-between font-bold text-stone-900 pt-3 border-t border-stone-200"><span>Total (INR)</span><span>{formatINR(total)}</span></div>
                 </div>
@@ -248,7 +251,13 @@ const PropertyDetails = () => {
             nightList.push(nightPrices[key] ?? wk ?? basePrice);
         }
     }
-    const subtotal = nightList.reduce((a, b) => a + b, 0);
+    const nightsTotal = nightList.reduce((a, b) => a + b, 0);
+    // Long-stay discount, same rule as the server: monthly for 28+ nights, weekly for 7+ nights
+    const pctOf = (v) => Math.min(90, Math.max(0, Number(v) || 0));
+    const discountPercent = nights >= 28 && pctOf(property?.monthly_discount) ? pctOf(property?.monthly_discount)
+        : nights >= 7 ? pctOf(property?.weekly_discount) : 0;
+    const discountAmount = Math.round(nightsTotal * discountPercent) / 100;
+    const subtotal = nightsTotal - discountAmount;
     const feePercent = appConfig?.guest_service_fee_percent ?? 12;
     const serviceFee = Math.round(subtotal * feePercent / 100);
     const total = subtotal + serviceFee;
@@ -331,7 +340,7 @@ const PropertyDetails = () => {
         );
     }
 
-    const panelProps = { property, checkIn, setCheckIn, checkOut, setCheckOut, unavailable, nightPrices, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve: handleReserve };
+    const panelProps = { property, nightsTotal, discountPercent, discountAmount, checkIn, setCheckIn, checkOut, setCheckOut, unavailable, nightPrices, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve: handleReserve };
     const shownAmenities = showAllAmenities ? amenities : amenities.slice(0, 8);
 
     return (
@@ -348,7 +357,7 @@ const PropertyDetails = () => {
                                 className="text-sm font-medium hover:bg-stone-100 px-4 py-2 rounded-full transition-colors">
                                 GoBnB your home
                             </Link>
-                            <Link to={user ? (user.role === 'host' ? '/host/dashboard' : user.role === 'super_admin' ? '/super-admin' : '/dashboard') : '/login'}
+                            <Link to={user ? (user.role === 'host' ? '/host/dashboard' : ['super_admin', 'admin'].includes(user.role) ? '/super-admin' : '/dashboard') : '/login'}
                                 className="flex items-center gap-2 border border-stone-300 rounded-full p-1 pl-3 hover:shadow-md transition-shadow">
                                 <Menu className="h-4 w-4" />
                                 <div className="bg-stone-500 text-white rounded-full p-1.5"><User className="h-4 w-4" /></div>

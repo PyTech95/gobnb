@@ -83,7 +83,7 @@ const HostProperties = ({ isMobile = false, autoOpen = false, openSignal = 0 }) 
                 </div>
                 <div className="flex items-center justify-between pt-3 border-t border-stone-100">
                     <div>
-                        <span className="text-lg font-bold text-stone-900">₹{property.price_per_night?.toLocaleString('en-IN')}</span>
+                        <span className="text-lg font-bold text-stone-900">₹{property.price_per_night?.toLocaleString('en-IN')}</span>{property.ai_pricing && <span className="ml-1.5 text-[11px] font-semibold rounded-full bg-primary/10 text-primary px-2 py-0.5" data-testid="ai-pricing-badge">✨ AI Pricing</span>}
                         <span className="text-stone-500 text-sm"> /night</span>
                     </div>
                     <Button 
@@ -233,7 +233,7 @@ const HostProperties = ({ isMobile = false, autoOpen = false, openSignal = 0 }) 
                                     )}
                                 </div>
                                 <div className="flex items-center justify-between pt-3 border-t">
-                                    <div className="flex items-center gap-1"><span className="text-xl font-bold">₹{property.price_per_night?.toLocaleString('en-IN')}</span><span className="text-sm text-stone-500">/night</span></div>
+                                    <div className="flex items-center gap-1"><span className="text-xl font-bold">₹{property.price_per_night?.toLocaleString('en-IN')}</span><span className="text-sm text-stone-500">/night</span>{property.ai_pricing && <span className="ml-1.5 text-[11px] font-semibold rounded-full bg-primary/10 text-primary px-2 py-0.5" data-testid="ai-pricing-badge">✨ AI Pricing</span>}</div>
                                     <div className="flex gap-2">
                                         <Button variant="ghost" size="sm" onClick={() => handleEditProperty(property)} title="Edit Property">
                                             <Edit className="h-4 w-4" />

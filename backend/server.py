@@ -136,6 +136,10 @@ class PropertyCreate(BaseModel):
     # Long-stay discounts in % (7+ nights = weekly, 28+ nights = monthly)
     weekly_discount: Optional[float] = Field(default=None, ge=0, le=90)
     monthly_discount: Optional[float] = Field(default=None, ge=0, le=90)
+    # GoBnB AI Pricing: nightly price follows demand, kept between min and max
+    ai_pricing: Optional[bool] = False
+    ai_min_price: Optional[float] = Field(default=None, ge=0, le=1000000)
+    ai_max_price: Optional[float] = Field(default=None, ge=0, le=1000000)
     images: List[str] = []
     amenities: List[str] = []
     max_guests: int
@@ -194,6 +198,10 @@ class Property(BaseModel):
     # Long-stay discounts in % (7+ nights = weekly, 28+ nights = monthly)
     weekly_discount: Optional[float] = Field(default=None, ge=0, le=90)
     monthly_discount: Optional[float] = Field(default=None, ge=0, le=90)
+    # GoBnB AI Pricing: nightly price follows demand, kept between min and max
+    ai_pricing: Optional[bool] = False
+    ai_min_price: Optional[float] = Field(default=None, ge=0, le=1000000)
+    ai_max_price: Optional[float] = Field(default=None, ge=0, le=1000000)
     images: List[str] = []
     amenities: List[str] = []
     max_guests: int
@@ -559,7 +567,9 @@ async def get_properties(
     properties = await cursor.to_list(length=limit)
     
     results = []
+    from ai_pricing import apply_public_price
     for p in properties:
+        await apply_public_price(p)
         p['id'] = str(p['_id'])
         del p['_id']
         results.append(p)
@@ -591,6 +601,8 @@ async def get_property(property_id: str, request: Request):
             prop.pop(k, None)
         if not prop.get('is_approved'):
             raise HTTPException(status_code=404, detail="Property not found")
+        from ai_pricing import apply_public_price
+        await apply_public_price(prop)
     # Public host card for the listing page (name, photo, member since; no contact details).
     try:
         host = await db.users.find_one({"_id": ObjectId(prop.get('host_id'))}) if prop.get('host_id') else None
@@ -1335,6 +1347,9 @@ async def create_host_property(property_data: PropertyCreate, current_user: User
     from datetime import datetime, timezone
     
     property_dict = property_data.model_dump()
+    if property_dict.get('ai_pricing'):
+        from ai_pricing import _check_bounds
+        _check_bounds(property_dict.get('price_per_night') or 0, property_dict.get('ai_min_price'), property_dict.get('ai_max_price'))
     property_dict['host_id'] = str(current_user.id)
     property_dict['is_approved'] = False  # Requires admin approval
     property_dict['created_at'] = datetime.now(timezone.utc).isoformat()
@@ -1363,6 +1378,10 @@ async def update_host_property(property_id: str, property_data: PropertyCreate, 
     # Only overwrite the fields the client actually sent, so editing one part
     # of a listing does not reset the others (NOC, house rules, safety...)
     property_dict = property_data.model_dump(exclude_unset=True)
+    if property_dict.get('ai_pricing'):
+        from ai_pricing import _check_bounds
+        _check_bounds(property_dict.get('price_per_night') or existing_property.get('price_per_night') or 0,
+                      property_dict.get('ai_min_price'), property_dict.get('ai_max_price'))
     property_dict['updated_at'] = datetime.now(timezone.utc).isoformat()
     
     # Keep the original approval status and host_id
@@ -1969,6 +1988,14 @@ async def get_property_availability(property_id: str, days: int = 400):
             nights.add(d.isoformat())
             d += timedelta(days=1)
     custom = await price_overrides(prop, today, last)
+    from ai_pricing import ai_prices, is_on as ai_is_on
+    if ai_is_on(prop):
+        # GoBnB AI Pricing: every night has its own price (host's own date prices still win)
+        smart = await ai_prices(prop, today, min(last, today + timedelta(days=400)) + timedelta(days=1))
+        custom = {**{k: v["price"] for k, v in smart.items()}, **custom}
+        return {"unavailable": sorted(nights), "today": today.isoformat(), "prices": custom, "ai_pricing": True,
+                "weekend_price": None, "price": custom.get(today.isoformat(), prop.get("price_per_night")),
+                "weekly_discount": prop.get("weekly_discount") or 0, "monthly_discount": prop.get("monthly_discount") or 0}
     return {"unavailable": sorted(nights), "today": today.isoformat(), "prices": custom,
             "weekend_price": prop.get("weekend_price") or None, "price": prop.get("price_per_night"),
             "weekly_discount": prop.get("weekly_discount") or 0, "monthly_discount": prop.get("monthly_discount") or 0}
@@ -2106,6 +2133,8 @@ app.include_router(brand_router)
 from auto_payouts import start_payout_jobs  # noqa: E402
 from safety import router as safety_router  # noqa: E402
 app.include_router(safety_router)
+from ai_pricing import router as ai_pricing_router  # noqa: E402
+app.include_router(ai_pricing_router)
 
 
 @app.on_event("startup")

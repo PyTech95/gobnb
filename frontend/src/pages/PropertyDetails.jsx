@@ -15,7 +15,7 @@ import {
 import { API, PUBLIC_WEB_URL } from '../lib/config';
 import { placeOf } from '../lib/place';
 import StayCalendar from '../components/StayCalendar';
-import { openSupport } from '../components/SupportWidget';
+import HostChatDialog from '../components/features/HostChatDialog';
 import { api, errorMessage, formatINR } from '../lib/api';
 import useAppConfig from '../hooks/useAppConfig';
 import useWishlist from '../hooks/useWishlist';
@@ -44,7 +44,7 @@ const amenityIcon = (name) => (AMENITY_ICONS.find(([re]) => re.test(name || ''))
 const today = () => new Date().toISOString().split('T')[0];
 
 /** Dates, guests, price breakdown and Reserve. Desktop: sticky card. Phone: bottom sheet. */
-function BookingPanel({ property, nightsTotal = 0, discountPercent = 0, discountAmount = 0, checkIn, setCheckIn, checkOut, setCheckOut, unavailable, nightPrices = {}, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve }) {
+function BookingPanel({ property, nightsTotal = 0, discountPercent = 0, discountAmount = 0, checkIn, setCheckIn, checkOut, setCheckOut, unavailable, nightPrices = {}, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve, onMessageHost }) {
     const maxGuests = property.max_guests || 4;
     const [open, setOpen] = useState(false);
     const nice = (v) => (v ? new Date(v + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Add date');
@@ -101,6 +101,11 @@ function BookingPanel({ property, nightsTotal = 0, discountPercent = 0, discount
             <p className="text-center text-sm text-stone-500 mt-3">
                 {isInstantBook(property) ? '⚡ Instant Book: confirmed as soon as you pay' : "You'll pay now; full refund if the host declines"}
             </p>
+            {onMessageHost && (
+                <button type="button" onClick={onMessageHost} className="mt-3 w-full flex items-center justify-center gap-2 h-11 rounded-xl border border-stone-300 text-sm font-semibold text-stone-800 hover:border-stone-500" data-testid="panel-message-host">
+                    <MessageCircle className="h-4 w-4" />Have a question? Message the host
+                </button>
+            )}
 
             {nights > 0 && (
                 <div className="mt-5 pt-5 border-t border-stone-200 space-y-3 text-stone-700" data-testid="price-breakdown">
@@ -162,6 +167,7 @@ const PropertyDetails = () => {
     const isSaved = isSavedId(id);
     const appConfig = useAppConfig();
     const [payBooking, setPayBooking] = useState(null);
+    const [hostChat, setHostChat] = useState(false);
     const [reserving, setReserving] = useState(false);
     const [unavailable, setUnavailable] = useState(new Set());
     const [nightPrices, setNightPrices] = useState({});
@@ -172,6 +178,10 @@ const PropertyDetails = () => {
         }).catch(() => {});
     }, [id]);
     useEffect(() => { loadAvailability(); }, [loadAvailability]);
+    // Back from sign-in with ?chat=1: open the chat with the host straight away
+    useEffect(() => {
+        if (user && property && new URLSearchParams(window.location.search).get('chat') === '1' && String(property.host_id) !== String(user.id)) setHostChat(true);
+    }, [user, property]);
 
     useEffect(() => {
         const fetchDetails = async () => {
@@ -341,7 +351,14 @@ const PropertyDetails = () => {
         );
     }
 
-    const panelProps = { property, nightsTotal, discountPercent, discountAmount, checkIn, setCheckIn, checkOut, setCheckOut, unavailable, nightPrices, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve: handleReserve };
+    // Airbnb-style "Message host": chat with the host before booking.
+    const messageHost = () => {
+        if (!user) { navigate(`/login?redirect=${encodeURIComponent(`/properties/${id}?chat=1`)}`); return; }
+        if (String(property.host_id) === String(user.id)) { toast.info('This is your own listing'); return; }
+        setBookSheet(false);
+        setHostChat(true);
+    };
+    const panelProps = { property, nightsTotal, discountPercent, discountAmount, checkIn, setCheckIn, checkOut, setCheckOut, unavailable, nightPrices, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve: handleReserve, onMessageHost: messageHost };
     const shownAmenities = showAllAmenities ? amenities : amenities.slice(0, 8);
 
     return (
@@ -464,9 +481,8 @@ const PropertyDetails = () => {
                                     {[host.joined_year && `Hosting since ${host.joined_year}`, host.listings > 1 && `${host.listings} stays on GoBnB`].filter(Boolean).join(' · ') || 'Verified GoBnB host'}
                                 </p>
                             </div>
-                            <Button variant="outline" size="sm" className="ml-auto rounded-full" data-testid="ask-question"
-                                onClick={() => openSupport({ category: 'booking', message: `Question about "${property.title}": ` })}>
-                                <MessageCircle className="h-4 w-4 mr-1.5" />Ask a question
+                            <Button size="sm" className="ml-auto rounded-full" data-testid="message-host" onClick={messageHost}>
+                                <MessageCircle className="h-4 w-4 mr-1.5" />Message host
                             </Button>
                         </div>
 
@@ -624,7 +640,10 @@ const PropertyDetails = () => {
                 </SheetContent>
             </Sheet>
 
+            <HostChatDialog open={hostChat} onOpenChange={setHostChat} propertyId={property.id || id} />
+
             <PaymentDialog
+                onMessageHost={() => setHostChat(true)}
                 open={!!payBooking}
                 onOpenChange={(v) => !v && setPayBooking(null)}
                 booking={payBooking}

@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { openSupport } from '../../components/SupportWidget';
 import { api } from '../../lib/api';
 import NotificationBell from '../../components/features/NotificationBell';
 import { useAuth } from '../../context/AuthContext';
@@ -33,6 +34,9 @@ const MobileHostDashboard = () => {
     const initialParams = new URLSearchParams(window.location.search);
     const [activeTab, setActiveTab] = useState(initialParams.get('list') ? 'properties' : initialParams.get('tab') || 'home');
     const [autoOpenWizard] = useState(!!initialParams.get('list'));
+    // Bumped to open the "List your property" wizard from anywhere in the host app.
+    const [wizardSignal, setWizardSignal] = useState(0);
+    const openNewListing = () => { setActiveTab('properties'); setWizardSignal((n) => n + 1); };
     const [selectedBooking, setSelectedBooking] = useState(null);
     const [stats, setStats] = useState({
         pendingRequests: 0,
@@ -107,7 +111,7 @@ const MobileHostDashboard = () => {
     // Command Center Home Page
     const renderHomeTab = () => (
         <div className="p-4 space-y-5">
-            <ZeroCommissionCard onImport={() => setActiveTab('properties')} onVerify={() => setActiveTab('verification')} />
+            <ZeroCommissionCard onImport={openNewListing} onVerify={() => setActiveTab('verification')} />
             <ListingHealthCard compact onGo={(go) => setActiveTab({ editor: 'properties', calendar: 'calendar', 'ota-sync': 'properties', verification: 'verification', earnings: 'payments' }[go] || 'properties')} />
             {/* Hero: greeting, this month's earnings and quick actions */}
             <div className="relative overflow-hidden rounded-3xl p-5 text-white shadow-lg shadow-orange-900/20"
@@ -322,6 +326,15 @@ const MobileHostDashboard = () => {
                     <ChevronRight className="h-5 w-5 text-stone-400" />
                 </button>
                 <button 
+                    onClick={openNewListing}
+                    className="w-full flex items-center gap-4 p-4 border-b border-stone-100"
+                    data-testid="menu-add-property"
+                >
+                    <Plus className="h-5 w-5 text-emerald-600" />
+                    <span className="flex-1 text-left font-medium text-emerald-700">List a new property</span>
+                    <ChevronRight className="h-5 w-5 text-stone-400" />
+                </button>
+                <button 
                     onClick={() => setActiveTab('messages')}
                     className="w-full flex items-center gap-4 p-4 border-b border-stone-100"
                 >
@@ -350,9 +363,18 @@ const MobileHostDashboard = () => {
                 </button>
             </MobileCard>
 
+            <Button
+                onClick={() => openSupport({ category: 'listing' })}
+                variant="outline"
+                className="w-full h-12 mb-3"
+                data-testid="host-menu-help"
+            >
+                Help &amp; support
+            </Button>
+
             {/* One app, two modes */}
             <Button
-                onClick={() => navigate('/dashboard')}
+                onClick={() => navigate('/', { replace: true })}
                 variant="outline"
                 className="w-full h-12 mb-3"
                 data-testid="switch-to-travelling"
@@ -383,7 +405,7 @@ const MobileHostDashboard = () => {
             case 'payments':
                 return <HostEarnings />;
             case 'properties':
-                return <HostProperties isMobile={true} autoOpen={autoOpenWizard} />;
+                return <HostProperties isMobile={true} autoOpen={autoOpenWizard} openSignal={wizardSignal} />;
             case 'verification':
                 return <div className="p-4"><HostDocuments /></div>;
             case 'messages':
@@ -429,6 +451,31 @@ const MobileHostDashboard = () => {
         }
     };
 
+    // Phone Back (Android button, iOS swipe, header arrow) goes to the previous host screen
+    // instead of leaving the host app: every tab change is a history entry.
+    const location = useLocation();
+    const firstTabSync = useRef(true);
+    useEffect(() => {
+        const inHistory = location.state?.hostTab;
+        const here = location.pathname + location.search;
+        if (firstTabSync.current) {
+            firstTabSync.current = false;
+            if (inHistory !== activeTab) navigate(here, { replace: true, state: { hostTab: activeTab } });
+            return;
+        }
+        if (inHistory !== activeTab) navigate(here, { state: { hostTab: activeTab } });
+        // eslint-disable-next-line
+    }, [activeTab]);
+    useEffect(() => {
+        const t = location.state?.hostTab;
+        if (t && t !== activeTab) setActiveTab(t);
+        // eslint-disable-next-line
+    }, [location.key]);
+    const goBack = () => {
+        if (window.history.state && window.history.state.idx > 0) navigate(-1);
+        else setActiveTab('profile');
+    };
+
     const showBackButton = ['properties', 'messages', 'settings', 'verification'].includes(activeTab);
     const hideHeader = activeTab === 'chat';
     const hideNav = activeTab === 'chat';
@@ -441,8 +488,10 @@ const MobileHostDashboard = () => {
                     <div className="flex items-center h-14 px-4">
                         {showBackButton ? (
                             <button 
-                                onClick={() => setActiveTab('home')}
+                                onClick={goBack}
                                 className="p-2 -ml-2 hover:bg-stone-100 rounded-full"
+                                aria-label="Back"
+                                data-testid="host-back"
                             >
                                 <ChevronRight className="h-6 w-6 rotate-180" />
                             </button>

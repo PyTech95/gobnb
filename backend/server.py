@@ -882,6 +882,51 @@ async def create_or_get_conversation(data: ConversationCreate, current_user: Use
     
     return conversation
 
+class InquiryCreate(BaseModel):
+    property_id: str
+
+
+@api_router.post("/conversations/inquiry")
+async def create_or_get_inquiry(data: InquiryCreate, current_user: User = Depends(get_current_user)):
+    """Chat with the host before booking (Airbnb "Message host"): one conversation per guest + listing."""
+    prop = await db.properties.find_one(prop_query(data.property_id))
+    if not prop:
+        raise HTTPException(status_code=404, detail="Listing not found")
+    user_id = str(current_user.id)
+    host_id = str(prop.get('host_id') or '')
+    if not host_id:
+        raise HTTPException(status_code=400, detail="This listing has no host to message")
+    if host_id == user_id:
+        raise HTTPException(status_code=400, detail="This is your own listing")
+    property_id = str(prop.get('id') or prop.get('_id'))
+    existing = await db.conversations.find_one({"property_id": property_id, "guest_id": user_id, "kind": "inquiry"})
+    if existing:
+        existing['id'] = existing.get('id') or str(existing['_id'])
+        existing.pop('_id', None)
+        return existing
+    host = await db.users.find_one({"$or": [{"id": host_id}, {"_id": oid(host_id)}]})
+    images = prop.get('images') or []
+    conversation = {
+        "id": str(uuid.uuid4()),
+        "kind": "inquiry",
+        "booking_id": None,
+        "property_id": property_id,
+        "property_name": prop.get('title', 'Property'),
+        "property_image": images[0] if images else None,
+        "host_id": host_id,
+        "host_name": (host or {}).get('name', 'Host'),
+        "guest_id": user_id,
+        "guest_name": current_user.name,
+        "last_message": None,
+        "last_message_time": None,
+        "unread_count": 0,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.conversations.insert_one(conversation)
+    conversation.pop('_id', None)
+    return conversation
+
+
 @api_router.get("/conversations")
 async def get_my_conversations(current_user: User = Depends(get_current_user)):
     """Get all conversations for the current user"""
@@ -975,7 +1020,7 @@ async def send_message(data: MessageCreate, current_user: User = Depends(get_cur
     if send_mail_now:
         await db.settings.update_one({"_id": mail_key}, {"$set": {"at": datetime.now(timezone.utc)}}, upsert=True)
     await notify(recipient, "message", f"New message from {current_user.name}", data.content[:140],
-                 "/host/dashboard?tab=chat" if recipient == conv.get('host_id') else "/dashboard", email=send_mail_now)
+                 "/host/dashboard?tab=messages" if recipient == conv.get('host_id') else "/dashboard?view=messages", email=send_mail_now)
     
     # Update conversation's last message
     await db.conversations.update_one(

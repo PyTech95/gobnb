@@ -254,7 +254,7 @@ function App() {
         <SupportWidget />
         <ReviewPrompt />
         <CookieConsent />
-        <Toaster position="top-center" richColors closeButton />
+        <Toaster position="top-center" richColors closeButton mobileOffset={{ top: "calc(env(safe-area-inset-top, 0px) + 12px)" }} />
       </BrowserRouter>
     </AuthProvider>
   );

@@ -62,13 +62,16 @@ export const MobileAppHeader = ({ title, showBack = false, rightAction, onBack }
 export const GuestBottomNav = () => {
     const location = useLocation();
     const { user } = useAuth();
+    // Guests and hosts (in travelling mode) share the same trips / saved / profile screens.
+    const inTravel = !!user && ['guest', 'host'].includes(user.role);
     
     const tabs = [
         { id: 'home', path: '/', icon: Home, label: 'Home' },
         { id: 'search', path: '/explore', icon: Search, label: 'Explore' },
-        ...(user && ['host', 'super_admin'].includes(user.role) ? [] : [{ id: 'host', path: user ? '/host-your-home' : '/login?role=host&mode=register', icon: Building2, label: 'Host', highlight: true }]),
-        { id: 'saved', path: user?.role === 'guest' ? '/dashboard?view=saved' : '/login?redirect=%2Fdashboard%3Fview%3Dsaved', icon: Heart, label: 'Saved' },
-        { id: 'profile', path: user ? (user.role === 'guest' ? '/dashboard?view=account' : homeFor(user.role)) : '/login', icon: User, label: user ? 'Profile' : 'Login' },
+        ...(user?.role === 'host' ? [{ id: 'hosting', path: '/host/dashboard', icon: Building2, label: 'Hosting' }]
+            : user?.role === 'super_admin' ? [] : [{ id: 'host', path: user ? '/host-your-home' : '/login?role=host&mode=register', icon: Building2, label: 'Host', highlight: true }]),
+        { id: 'saved', path: inTravel ? '/dashboard?view=saved' : '/login?redirect=%2Fdashboard%3Fview%3Dsaved', icon: Heart, label: 'Saved' },
+        { id: 'profile', path: user ? (inTravel ? '/dashboard?view=account' : homeFor(user.role)) : '/login', icon: User, label: user ? 'Profile' : 'Login' },
     ];
     
     return (

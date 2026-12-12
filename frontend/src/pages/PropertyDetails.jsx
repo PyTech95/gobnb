@@ -24,6 +24,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { fetchPendingReviews } from '../components/ReviewPrompt';
 import { track } from '../lib/analytics';
 import ReviewsSection from '../components/features/ReviewsSection';
+import ReportDialog from '../components/safety/ReportDialog';
 import { LOGO_URL } from '../lib/brand';
 import { isGuestFavourite, isInstantBook, mapsUrl, whatsappShareUrl, CANCELLATION_TEXT, formatTime } from '../lib/listing';
 
@@ -566,6 +567,9 @@ const PropertyDetails = () => {
                                     <p className="text-sm text-stone-700"><span className="font-medium">{policy.label}.</span> {policy.text}</p>
                                     <p className="text-sm text-stone-500 mt-2">If the host declines or cancels, you get a full refund.</p>
                                 </div>
+                            </div>
+                            <div className="mt-8 pt-6 border-t border-stone-200">
+                                <ReportDialog targetType="listing" targetId={property.id || property._id || id} label="Report this listing" className="text-sm" />
                             </div>
                         </div>
                     </div>

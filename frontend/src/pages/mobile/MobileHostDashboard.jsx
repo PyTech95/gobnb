@@ -23,7 +23,7 @@ import HostCalendarPricing from '../host/HostCalendarPricing';
 import HostBookings from '../host/HostBookings';
 import HostEarnings from '../host/HostEarnings';
 import HostSettings from '../host/HostSettings';
-import HostChat from '../host/HostChat';
+import EnhancedChat from '../host/EnhancedChat';
 import BookingChat from '../host/BookingChat';
 
 
@@ -387,7 +387,7 @@ const MobileHostDashboard = () => {
             case 'verification':
                 return <div className="p-4"><HostDocuments /></div>;
             case 'messages':
-                return <HostChat />;
+                return <div className="h-[calc(100dvh-8.5rem)]"><EnhancedChat /></div>;
             case 'settings':
                 return <HostSettings />;
             case 'profile':

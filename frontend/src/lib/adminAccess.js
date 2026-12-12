@@ -11,7 +11,7 @@ export const TAB_PERMISSION = {
     payouts: 'payouts', refunds: 'payouts',
     support: 'support',
     verification: 'host_verification',
-    chats: 'disputes', disputes: 'disputes',
+    chats: 'disputes', disputes: 'disputes', moderation: 'disputes',
     visitors: 'reports', reports: 'reports',
     'ota-sync': null, notifications: null, settings: null,
     'sub-admins': null, subadmins: null,

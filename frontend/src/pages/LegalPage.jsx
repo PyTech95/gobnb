@@ -21,6 +21,7 @@ const TERMS = [
     ['For hosts', 'Listings must be accurate and are reviewed by GoBnB before they go live. GoBnB charges hosts 0% commission: the host receives the full stay price after check-in. Hosts upload identity and property documents, which are checked automatically (AI) and by the GoBnB team.'],
     ['Fees', 'Guests pay a service fee shown before payment. This fee is how GoBnB earns; hosts pay no commission.'],
     ['Conduct', 'No discrimination, fake reviews, off-platform payments or damage to property. We may suspend accounts that break these rules.'],
+    ['Reviews, messages and listings', 'GoBnB has zero tolerance for objectionable or abusive content: no hate, harassment, threats, sexual content, spam or scams in reviews, chat messages, photos or listings. Anyone can report content with the Report link, or block another user from the chat menu. Our team reviews every report within 24 hours, removes content that breaks these rules and suspends the accounts that posted it.'],
 ];
 
 const CANCELLATION = [

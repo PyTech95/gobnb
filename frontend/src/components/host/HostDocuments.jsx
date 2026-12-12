@@ -5,10 +5,13 @@ import { toast } from 'sonner';
 import { api, errorMessage } from '../../lib/api';
 import { BACKEND_URL } from '../../lib/config';
 
+// Required documents must be uploaded before a new listing can be submitted (Add listing > Verification).
+export const REQUIRED_DOC_TYPES = ['id_proof', 'address_proof', 'ownership_proof'];
+
 const DOCS = [
     { type: 'id_proof', title: 'Government photo ID', hint: 'Aadhaar, PAN, Passport, Driving Licence or Voter ID', required: true },
-    { type: 'address_proof', title: 'Address proof', hint: 'Electricity bill, bank statement or rent agreement' },
-    { type: 'ownership_proof', title: 'Property ownership / authority', hint: 'Sale deed, property tax receipt, lease or owner NOC, hotel licence' },
+    { type: 'address_proof', title: 'Address proof', hint: 'Electricity bill, bank statement or rent agreement', required: true },
+    { type: 'ownership_proof', title: 'Property ownership / authority', hint: 'Sale deed, property tax receipt, lease or owner NOC, hotel licence', required: true },
     { type: 'business_proof', title: 'Business registration (hotels)', hint: 'GST certificate, trade licence or Udyam (optional for homestays)' },
 ];
 

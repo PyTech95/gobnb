@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { 
     LayoutDashboard, Home, Users, UserCheck, Calendar, 
     Wallet, RefreshCw, MessageSquare, Shield, BarChart3,
-    Bell, Settings, ChevronLeft, ChevronRight, LogOut, Headphones, ShieldCheck, LineChart, Flag
+    Bell, Settings, ChevronLeft, ChevronRight, LogOut, Headphones, ShieldCheck, LineChart, Flag, TicketPercent
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -27,6 +27,7 @@ import SupportInbox from './admin/SupportInbox';
 import DocumentReview from './admin/DocumentReview';
 import VisitorAnalytics from './admin/VisitorAnalytics';
 import ContentReports from './admin/ContentReports';
+import OffersAdmin from './admin/OffersAdmin';
 import { LOGO_URL } from '../lib/brand';
 import { canSee, isAdminUser } from '../lib/adminAccess';
 
@@ -59,6 +60,7 @@ const SuperAdminDashboard = () => {
         { id: 'bookings', label: 'Bookings', icon: Calendar },
         { id: 'payouts', label: 'Payouts & Wallet', icon: Wallet },
         { id: 'refunds', label: 'Refunds', icon: RefreshCw },
+        { id: 'offers', label: 'Offers & rewards', icon: TicketPercent },
         { id: 'ota-sync', label: 'OTA Sync', icon: RefreshCw },
         { id: 'support', label: 'Support inbox', icon: Headphones },
         { id: 'verification', label: 'Host verification', icon: ShieldCheck },
@@ -83,6 +85,7 @@ const SuperAdminDashboard = () => {
             case 'bookings': return <BookingManagement />;
             case 'payouts': return <PayoutManagement />;
             case 'refunds': return <RefundManagement />;
+            case 'offers': return <OffersAdmin />;
             case 'ota-sync': return <OTASync />;
             case 'support': return <SupportInbox />;
             case 'verification': return <DocumentReview />;

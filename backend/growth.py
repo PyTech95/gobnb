@@ -225,6 +225,10 @@ async def booking_invoice(booking_id: str, current_user: User = Depends(get_curr
             *([{"label": f"CGST {s.fee_gst_percent / 2:g}% on service fee", "amount": half, "kind": "tax"},
                {"label": f"SGST {s.fee_gst_percent / 2:g}% on service fee", "amount": money(fee_gst - half), "kind": "tax"}]
               if fee_gst else []),
+            *([{"label": f"Coupon {booking.get('coupon_code')}", "amount": -money(booking.get("coupon_discount") or 0),
+                "kind": "discount"}] if booking.get("coupon_discount") else []),
+            *([{"label": "GoCoins used (GoBnB Rewards)", "amount": -money(booking.get("coins_used") or 0),
+                "kind": "discount"}] if booking.get("coins_used") else []),
         ],
         "total": total,
         "refund_amount": refund,

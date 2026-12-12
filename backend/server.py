@@ -272,6 +272,9 @@ class Booking(BaseModel):
     nights_total: Optional[float] = None
     discount_percent: Optional[float] = None
     discount_amount: Optional[float] = None
+    coupon_code: Optional[str] = None
+    coupon_discount: Optional[float] = None
+    coins_used: Optional[int] = None
     total_price: float
     payment_status: Optional[str] = None
     status: str = "pending"
@@ -2149,6 +2152,10 @@ app.include_router(brand_router)
 from auto_payouts import start_payout_jobs  # noqa: E402
 from safety import router as safety_router  # noqa: E402
 app.include_router(safety_router)
+from perks import router as perks_router, seed_coupons_once  # noqa: E402
+app.include_router(perks_router)
+from explore import router as explore_router  # noqa: E402
+app.include_router(explore_router)
 from geo import router as geo_router  # noqa: E402
 app.include_router(geo_router)
 from ai_pricing import router as ai_pricing_router  # noqa: E402
@@ -2159,6 +2166,10 @@ app.include_router(ai_pricing_router)
 async def _brand_and_payout_jobs():
     asyncio.create_task(warm_logo_copy())
     await start_payout_jobs()
+    try:
+        await seed_coupons_once()  # launch offers (Admin > Offers & rewards can change them)
+    except Exception as e:
+        logger.warning(f"coupons seed: {e}")
 app.include_router(api_router)
 
 async def _complete_finished_stays_loop():
@@ -2191,6 +2202,11 @@ async def start_background_jobs():
         await seed_demo_once(db)
     except Exception as e:
         logger.warning(f"demo listings: {e}")
+    try:
+        from demo_listings import seed_demo_reviews_once
+        await seed_demo_reviews_once(db)
+    except Exception as e:
+        logger.warning(f"demo reviews: {e}")
 
 @app.on_event("startup")
 async def create_indexes():

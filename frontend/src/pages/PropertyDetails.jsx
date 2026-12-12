@@ -26,6 +26,11 @@ import { track } from '../lib/analytics';
 import ReviewsSection from '../components/features/ReviewsSection';
 import ReportDialog from '../components/safety/ReportDialog';
 import { LOGO_URL } from '../lib/brand';
+import DestinationGuide from '../components/perks/DestinationGuide';
+import FlexibleDates from '../components/perks/FlexibleDates';
+import { ListingOfferHint } from '../components/perks/HomePerks';
+import { addRecentlyViewed, bestOfferFor, fetchOffers } from '../lib/perks';
+import { useT } from '../lib/i18n';
 import { isGuestFavourite, isInstantBook, mapsUrl, whatsappShareUrl, CANCELLATION_TEXT, formatTime } from '../lib/listing';
 
 const FALLBACK = '/icons/icon-512.png';
@@ -44,7 +49,7 @@ const amenityIcon = (name) => (AMENITY_ICONS.find(([re]) => re.test(name || ''))
 const today = () => new Date().toISOString().split('T')[0];
 
 /** Dates, guests, price breakdown and Reserve. Desktop: sticky card. Phone: bottom sheet. */
-function BookingPanel({ property, nightsTotal = 0, discountPercent = 0, discountAmount = 0, checkIn, setCheckIn, checkOut, setCheckOut, unavailable, nightPrices = {}, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve, onMessageHost }) {
+function BookingPanel({ offer, property, nightsTotal = 0, discountPercent = 0, discountAmount = 0, checkIn, setCheckIn, checkOut, setCheckOut, unavailable, nightPrices = {}, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve, onMessageHost }) {
     const maxGuests = property.max_guests || 4;
     const [open, setOpen] = useState(false);
     const nice = (v) => (v ? new Date(v + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Add date');
@@ -117,6 +122,12 @@ function BookingPanel({ property, nightsTotal = 0, discountPercent = 0, discount
                     <div className="flex justify-between font-bold text-stone-900 pt-3 border-t border-stone-200"><span>Total (INR)</span><span>{formatINR(total)}</span></div>
                 </div>
             )}
+            {nights > 0 && (
+                <FlexibleDates checkIn={checkIn} nights={nights} unavailable={unavailable} currentTotal={nightsTotal}
+                    priceOf={(k) => { const d = new Date(`${k}T00:00:00`); const wk = property.weekend_price && (d.getDay() === 5 || d.getDay() === 6) ? property.weekend_price : null; return nightPrices[k] ?? wk ?? property.price_per_night; }}
+                    onPick={(a, b) => { setCheckIn(a); setCheckOut(b); }} />
+            )}
+            <ListingOfferHint offer={offer} />
         </div>
     );
 }
@@ -153,6 +164,9 @@ function MobileGallery({ images, title, onBack, onShare, saved, onSave, onOpenAl
 const PropertyDetails = () => {
     const { id } = useParams();
     const { user } = useAuth();
+    const t = useT();
+    const [offers, setOffers] = useState([]);
+    useEffect(() => { fetchOffers().then((d) => setOffers(d.offers || [])); }, []);
     const navigate = useNavigate();
     const [property, setProperty] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -188,6 +202,7 @@ const PropertyDetails = () => {
             try {
                 const res = await axios.get(`${API}/properties/${id}`);
                 setProperty(res.data);
+                addRecentlyViewed(res.data);
                 track('property_view', { property_id: id, title: res.data?.title, price: res.data?.price_per_night, location: res.data?.location });
             } catch (error) {
                 console.error(error);
@@ -358,7 +373,8 @@ const PropertyDetails = () => {
         setBookSheet(false);
         setHostChat(true);
     };
-    const panelProps = { property, nightsTotal, discountPercent, discountAmount, checkIn, setCheckIn, checkOut, setCheckOut, unavailable, nightPrices, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve: handleReserve, onMessageHost: messageHost };
+    const offer = bestOfferFor(offers, nights > 0 ? subtotal : (property?.price_per_night || 0), nights || 1);
+    const panelProps = { offer, property, nightsTotal, discountPercent, discountAmount, checkIn, setCheckIn, checkOut, setCheckOut, unavailable, nightPrices, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve: handleReserve, onMessageHost: messageHost };
     const shownAmenities = showAllAmenities ? amenities : amenities.slice(0, 8);
 
     return (
@@ -510,7 +526,7 @@ const PropertyDetails = () => {
                         {/* Amenities */}
                         {amenities.length > 0 && (
                             <div className="py-8 border-b border-stone-200">
-                                <h2 className="text-xl font-semibold mb-5">What this place offers</h2>
+                                <h2 className="text-xl font-semibold mb-5">{t('What this place offers')}</h2>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8">
                                     {shownAmenities.map((amenity) => {
                                         const Icon = amenityIcon(amenity);
@@ -544,7 +560,7 @@ const PropertyDetails = () => {
 
                         {/* Location */}
                         <div className="py-8 border-b border-stone-200">
-                            <h2 className="text-xl font-semibold mb-5">Where you'll be</h2>
+                            <h2 className="text-xl font-semibold mb-5">{t("Where you'll be")}</h2>
                             <div className="bg-stone-100 rounded-2xl h-[260px] md:h-[320px] overflow-hidden mb-4">
                                 <iframe title="Map" className="w-full h-full border-0" loading="lazy" referrerPolicy="no-referrer-when-downgrade"
                                     src={`https://maps.google.com/maps?q=${encodeURIComponent(property.latitude != null && property.longitude != null ? `${property.latitude},${property.longitude}` : (property.location || ''))}&z=${property.latitude != null ? 15 : 13}&output=embed`} />
@@ -558,9 +574,11 @@ const PropertyDetails = () => {
                             <p className="text-sm text-stone-500 mt-1">The exact address is shared after your booking is confirmed.</p>
                         </div>
 
+                        <DestinationGuide place={property.location} />
+
                         {/* Things to know */}
                         <div className="py-8">
-                            <h2 className="text-xl font-semibold mb-5">Things to know</h2>
+                            <h2 className="text-xl font-semibold mb-5">{t('Things to know')}</h2>
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                                 <div>
                                     <h3 className="font-semibold mb-3">House rules</h3>

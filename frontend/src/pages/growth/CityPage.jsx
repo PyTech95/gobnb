@@ -4,6 +4,7 @@ import { MapPin, ShieldCheck, BadgePercent, Headphones } from 'lucide-react';
 import { api, formatINR } from '../../lib/api';
 import ListingCard from '../../components/features/ListingCard';
 import SimpleHeader from '../../components/growth/SimpleHeader';
+import DestinationGuide from '../../components/perks/DestinationGuide';
 
 const setMeta = (name, content) => {
     let el = document.querySelector(`meta[name="${name}"]`);
@@ -90,6 +91,8 @@ export default function CityPage() {
                         {listings.map((p) => <ListingCard key={p.id} property={p} />)}
                     </div>
                 )}
+
+                <DestinationGuide place={name} className="mt-10 border-b-0" />
 
                 {others.filter((d) => d.slug !== dest?.slug).length > 0 && (
                     <section className="mt-12">

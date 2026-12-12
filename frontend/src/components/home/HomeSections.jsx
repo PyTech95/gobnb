@@ -9,8 +9,10 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { track } from '../../lib/analytics';
 import { SearchBar } from '../search/SmartSearch';
+import { useT } from '../../lib/i18n';
 
 const ROTATING = ['homestays', 'villas', 'resorts', 'treehouses', 'beach huts'];
+const ROTATING_HI = ['होमस्टे', 'विला', 'रिज़ॉर्ट', 'ट्रीहाउस', 'बीच हट'];
 
 /** Where "Host your property" should go for this user. */
 export const hostLink = (user) => (user && ['host', 'super_admin'].includes(user.role) ? '/host/dashboard?list=1' : user ? '/host-your-home' : '/login?role=host&mode=register');
@@ -76,6 +78,8 @@ const TRUST = [
  * On phones pass `onOpenSearch` to open the full-screen search sheet instead of the inline form.
  */
 export function HomeHero({ onSearch, onOpenSearch, firstName }) {
+    const t = useT();
+    const hi = t.lang === 'hi';
     return (
         <section className="relative z-20 rounded-3xl text-white mb-8" data-testid="home-hero"
             style={{ background: 'linear-gradient(135deg, #9a3412 0%, #ea580c 40%, #f59e0b 100%)' }}>
@@ -104,10 +108,10 @@ export function HomeHero({ onSearch, onOpenSearch, firstName }) {
                     {firstName ? `Namaste, ${firstName}!` : 'Namaste!'} 🙏
                 </motion.p>
                 <motion.h1 initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="text-3xl md:text-5xl font-bold leading-tight max-w-3xl">
-                    Find <RotatingWord /><br />across India
+                    {hi ? <>पूरे भारत में<br /><RotatingWord hi /> खोजें</> : <>Find <RotatingWord /><br />across India</>}
                 </motion.h1>
                 <motion.p initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.12 }} className="mt-3 text-white/90 text-base md:text-lg max-w-2xl">
-                    Book trusted stays from local hosts. Pay with UPI, get instant confirmation.
+                    {hi ? 'लोकल होस्ट के भरोसेमंद स्टे बुक करें। UPI से पेमेंट, तुरंत कन्फ़र्मेशन।' : 'Book trusted stays from local hosts. Pay with UPI, get instant confirmation.'}
                 </motion.p>
 
                 {onOpenSearch ? (
@@ -115,15 +119,15 @@ export function HomeHero({ onSearch, onOpenSearch, firstName }) {
                         className="mt-6 w-full flex items-center gap-3 bg-white text-stone-900 rounded-2xl px-4 py-4 shadow-xl text-left">
                         <span className="bg-primary rounded-full p-2.5"><Search className="h-5 w-5 text-white" /></span>
                         <span className="min-w-0">
-                            <span className="block font-semibold">Where do you want to go?</span>
-                            <span className="block text-xs text-stone-500 truncate">Destination · Dates · Guests</span>
+                            <span className="block font-semibold">{hi ? 'आप कहाँ जाना चाहते हैं?' : 'Where do you want to go?'}</span>
+                            <span className="block text-xs text-stone-500 truncate">{hi ? 'जगह · तारीख़ · मेहमान' : 'Destination · Dates · Guests'}</span>
                         </span>
                     </button>
                 ) : (
                     <div className="mt-8 max-w-5xl" data-testid="hero-search">
                         <SearchBar size="lg" onSearch={(x) => onSearch?.(x)} />
                         <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
-                            <span className="text-white/80">Trending:</span>
+                            <span className="text-white/80">{hi ? 'ट्रेंडिंग:' : 'Trending:'}</span>
                             {['Goa', 'Manali', 'Jaipur', 'Udaipur', 'Rishikesh', 'Coorg'].map((c) => (
                                 <button key={c} type="button" onClick={() => onSearch?.({ location: c })}
                                     className="rounded-full bg-white/15 hover:bg-white/25 border border-white/25 px-3 py-1 font-medium backdrop-blur">{c}</button>
@@ -136,14 +140,15 @@ export function HomeHero({ onSearch, onOpenSearch, firstName }) {
     );
 }
 
-function RotatingWord() {
+function RotatingWord({ hi = false }) {
+    const WORDS = hi ? ROTATING_HI : ROTATING;
     const [i, setI] = useState(0);
-    useEffect(() => { const t = setInterval(() => setI((x) => (x + 1) % ROTATING.length), 2200); return () => clearInterval(t); }, []);
+    useEffect(() => { const t = setInterval(() => setI((x) => (x + 1) % WORDS.length), 2200); return () => clearInterval(t); }, []);
     return (
         <span className="relative inline-block text-amber-200">
             <AnimatePresence mode="wait">
-                <motion.span key={ROTATING[i]} initial={{ y: '60%', opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: '-60%', opacity: 0 }} transition={{ duration: 0.35 }}>
-                    {ROTATING[i]}
+                <motion.span key={WORDS[i]} initial={{ y: '60%', opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: '-60%', opacity: 0 }} transition={{ duration: 0.35 }}>
+                    {WORDS[i]}
                 </motion.span>
             </AnimatePresence>
         </span>
@@ -152,12 +157,13 @@ function RotatingWord() {
 
 /** Horizontal row of destination tiles; tapping one searches that place. */
 export function PopularDestinations({ onPick }) {
+    const t = useT();
     return (
         <section className="mb-10" data-testid="popular-destinations">
             <div className="flex items-end justify-between mb-4">
                 <div>
-                    <h2 className="text-xl md:text-2xl font-bold text-stone-900">Popular destinations</h2>
-                    <p className="text-sm text-stone-500">Handpicked places travellers love right now</p>
+                    <h2 className="text-xl md:text-2xl font-bold text-stone-900">{t('Popular destinations')}</h2>
+                    <p className="text-sm text-stone-500">{t('Handpicked places travellers love right now')}</p>
                 </div>
             </div>
             <div className="flex gap-3 md:gap-4 overflow-x-auto scrollbar-hide pb-2 -mx-1 px-1 snap-x">
@@ -186,6 +192,7 @@ export function PopularDestinations({ onPick }) {
 
 /** Four reasons to book on GoBnB. */
 export function TrustStrip() {
+    const t = useT();
     return (
         <section className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-10" data-testid="trust-strip">
             {TRUST.map(({ icon: Icon, title, text }, n) => (
@@ -193,8 +200,8 @@ export function TrustStrip() {
                     className="flex items-start gap-3 rounded-2xl border border-stone-200 bg-stone-50/60 p-3 md:p-4">
                     <span className="shrink-0 rounded-xl bg-primary/10 p-2"><Icon className="h-5 w-5 text-primary" /></span>
                     <span>
-                        <span className="block text-sm font-semibold text-stone-900">{title}</span>
-                        <span className="block text-xs text-stone-500">{text}</span>
+                        <span className="block text-sm font-semibold text-stone-900">{t(title)}</span>
+                        <span className="block text-xs text-stone-500">{t(text)}</span>
                     </span>
                 </motion.div>
             ))}

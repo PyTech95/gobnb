@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { 
     LayoutDashboard, Home, Users, UserCheck, Calendar, 
     Wallet, RefreshCw, MessageSquare, Shield, BarChart3,
-    Bell, Settings, ChevronLeft, ChevronRight, LogOut, Headphones, ShieldCheck, LineChart
+    Bell, Settings, ChevronLeft, ChevronRight, LogOut, Headphones, ShieldCheck, LineChart, Flag
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -26,6 +26,7 @@ import SystemSettings from './admin/SystemSettings';
 import SupportInbox from './admin/SupportInbox';
 import DocumentReview from './admin/DocumentReview';
 import VisitorAnalytics from './admin/VisitorAnalytics';
+import ContentReports from './admin/ContentReports';
 import { LOGO_URL } from '../lib/brand';
 import { canSee, isAdminUser } from '../lib/adminAccess';
 
@@ -61,6 +62,7 @@ const SuperAdminDashboard = () => {
         { id: 'ota-sync', label: 'OTA Sync', icon: RefreshCw },
         { id: 'support', label: 'Support inbox', icon: Headphones },
         { id: 'verification', label: 'Host verification', icon: ShieldCheck },
+        { id: 'moderation', label: 'Reported content', icon: Flag },
         { id: 'chats', label: 'Chats & Disputes', icon: MessageSquare },
         { id: 'sub-admins', label: 'Sub-Admins', icon: Shield },
         { id: 'visitors', label: 'Visitor analytics', icon: LineChart },
@@ -85,6 +87,7 @@ const SuperAdminDashboard = () => {
             case 'support': return <SupportInbox />;
             case 'verification': return <DocumentReview />;
             case 'visitors': return <VisitorAnalytics />;
+            case 'moderation': return <ContentReports />;
             case 'chats': return <ChatDisputes />;
             case 'sub-admins': return <SubAdminManagement />;
             case 'reports': return <ReportsAnalytics />;

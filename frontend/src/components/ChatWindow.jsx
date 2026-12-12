@@ -8,6 +8,8 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { toast } from 'sonner';
 import { API } from '../lib/config';
+import ChatSafetyMenu, { BlockedNotice } from './safety/ChatSafetyMenu';
+import ReportDialog from './safety/ReportDialog';
 
 
 const ChatWindow = ({ 
@@ -23,6 +25,7 @@ const ChatWindow = ({
     const [sending, setSending] = useState(false);
     const [conversation, setConversation] = useState(null);
     const [conversationId, setConversationId] = useState(initialConversationId);
+    const [blockState, setBlockState] = useState(null);
     const messagesEndRef = useRef(null);
     const pollIntervalRef = useRef(null);
 
@@ -164,9 +167,10 @@ const ChatWindow = ({
     // Get user ID - check all possible fields
     const currentUserId = effectiveUser?.id || effectiveUser?._id || storedUser?._id || storedUser?.id;
     
-    const otherPartyName = effectiveUser?.role === 'host' 
-        ? conversation?.guest_name 
-        : conversation?.host_name;
+    const iAmHost = conversation ? String(conversation.host_id) === String(currentUserId) : effectiveUser?.role === 'host';
+    const otherPartyName = iAmHost ? conversation?.guest_name : conversation?.host_name;
+    const otherPartyId = conversation ? (iAmHost ? conversation.guest_id : conversation.host_id) : null;
+    const chatBlocked = blockState?.blocked_by_me || blockState?.blocked_me;
 
     return (
         <div className="flex flex-col h-full bg-white rounded-lg shadow-lg border border-stone-200 overflow-hidden">
@@ -183,11 +187,14 @@ const ChatWindow = ({
                         <p className="text-xs text-stone-500">{conversation?.property_name}</p>
                     </div>
                 </div>
-                {onClose && (
-                    <Button variant="ghost" size="icon" onClick={onClose}>
-                        <X className="h-5 w-5" />
-                    </Button>
-                )}
+                <div className="flex items-center">
+                    <ChatSafetyMenu otherUserId={otherPartyId} otherName={otherPartyName || 'this person'} onChange={setBlockState} />
+                    {onClose && (
+                        <Button variant="ghost" size="icon" onClick={onClose}>
+                            <X className="h-5 w-5" />
+                        </Button>
+                    )}
+                </div>
             </div>
 
             {/* Messages */}
@@ -239,6 +246,9 @@ const ChatWindow = ({
                                                     {isOwnMessage && msg.is_read && (
                                                         <span className="ml-1">✓✓</span>
                                                     )}
+                                                    {!isOwnMessage && !msg.removed && (
+                                                        <ReportDialog targetType="message" targetId={msg.id} className="ml-2" />
+                                                    )}
                                                 </p>
                                             </div>
                                         </div>
@@ -251,6 +261,7 @@ const ChatWindow = ({
                 )}
             </ScrollArea>
 
+            <BlockedNotice status={blockState} />
             {/* Input */}
             <form onSubmit={sendMessage} className="p-4 border-t border-stone-200 bg-white">
                 <div className="flex gap-2">
@@ -259,11 +270,11 @@ const ChatWindow = ({
                         onChange={(e) => setNewMessage(e.target.value)}
                         placeholder="Type a message..."
                         className="flex-1"
-                        disabled={sending || loading}
+                        disabled={sending || loading || chatBlocked}
                     />
                     <Button 
                         type="submit" 
-                        disabled={!newMessage.trim() || sending || loading}
+                        disabled={!newMessage.trim() || sending || loading || chatBlocked}
                         className="px-4"
                     >
                         <Send className="h-4 w-4" />

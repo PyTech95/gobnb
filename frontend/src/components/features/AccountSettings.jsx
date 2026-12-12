@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { toast } from 'sonner';
 import { api, errorMessage } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
+import BlockedUsers from '../safety/BlockedUsers';
 
 /** Profile, password and account deletion. Used by guest, host and admin. */
 export default function AccountSettings() {
@@ -62,6 +63,7 @@ export default function AccountSettings() {
           </form>
         </CardContent>
       </Card>
+      {!['super_admin', 'admin'].includes(user?.role) && <BlockedUsers />}
       <Card className="border-red-200">
         <CardHeader><CardTitle className="text-red-700">Delete account</CardTitle>
           <CardDescription>Your profile and saved places are removed permanently. Booking records are kept anonymously for tax and legal reasons.</CardDescription></CardHeader>

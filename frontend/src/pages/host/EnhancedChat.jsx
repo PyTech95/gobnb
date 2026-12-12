@@ -9,12 +9,16 @@ import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { toast } from 'sonner';
+import ChatSafetyMenu, { BlockedNotice } from '../../components/safety/ChatSafetyMenu';
+import ReportDialog from '../../components/safety/ReportDialog';
 import { API, WS_URL } from '../../lib/config';
 
 
 const EnhancedChat = () => {
     const [conversations, setConversations] = useState([]);
     const [selectedConversation, setSelectedConversation] = useState(null);
+    const [blockState, setBlockState] = useState(null);
+    const chatBlocked = blockState?.blocked_by_me || blockState?.blocked_me;
     const [messages, setMessages] = useState([]);
     const [newMessage, setNewMessage] = useState('');
     const [loading, setLoading] = useState(true);
@@ -70,6 +74,8 @@ const EnhancedChat = () => {
                     }
                     // Update conversation list
                     fetchConversations();
+                } else if (data.type === 'error') {
+                    toast.error(data.detail || 'Message not sent');
                 } else if (data.type === 'typing') {
                     if (data.conversation_id === selectedConversation?.id) {
                         setIsTyping(true);
@@ -347,7 +353,7 @@ const EnhancedChat = () => {
             </div>
 
             {/* Chat Area */}
-            <div className={`flex-1 flex flex-col ${!selectedConversation ? 'hidden md:flex' : 'flex'}`}>
+            <div className={`flex-1 min-w-0 flex flex-col ${!selectedConversation ? 'hidden md:flex' : 'flex'}`}>
                 {!selectedConversation ? (
                     <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
                         <div className="w-20 h-20 bg-stone-100 rounded-full flex items-center justify-center mb-4">
@@ -374,8 +380,8 @@ const EnhancedChat = () => {
                                         {selectedConversation.guest_name?.charAt(0)}
                                     </AvatarFallback>
                                 </Avatar>
-                                <div className="flex-1">
-                                    <h3 className="font-semibold text-stone-900">{selectedConversation.guest_name}</h3>
+                                <div className="flex-1 min-w-0">
+                                    <h3 className="font-semibold text-stone-900 truncate">{selectedConversation.guest_name}</h3>
                                     <div className="flex items-center gap-2 text-sm text-stone-500">
                                         <Home className="h-3 w-3" />
                                         <span>{selectedConversation.property_name}</span>
@@ -384,19 +390,17 @@ const EnhancedChat = () => {
                                         )}
                                     </div>
                                 </div>
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2 shrink-0">
                                     {wsConnected ? (
-                                        <Badge variant="outline" className="text-green-600 border-green-200 bg-green-50">
+                                        <Badge variant="outline" className="hidden sm:inline-flex text-green-600 border-green-200 bg-green-50">
                                             <Wifi className="h-3 w-3 mr-1" /> Live
                                         </Badge>
                                     ) : (
-                                        <Badge variant="outline" className="text-stone-400">
+                                        <Badge variant="outline" className="hidden sm:inline-flex text-stone-400">
                                             <WifiOff className="h-3 w-3 mr-1" /> Polling
                                         </Badge>
                                     )}
-                                    <Button variant="outline" size="icon">
-                                        <Phone className="h-4 w-4" />
-                                    </Button>
+                                    <ChatSafetyMenu key={selectedConversation.id} otherUserId={selectedConversation.guest_id} otherName={selectedConversation.guest_name || 'this guest'} onChange={setBlockState} />
                                 </div>
                             </div>
                         </div>
@@ -441,6 +445,9 @@ const EnhancedChat = () => {
                                                         {isOwnMessage && message.is_read && (
                                                             <span className="ml-1">✓✓</span>
                                                         )}
+                                                        {!isOwnMessage && !message.removed && (
+                                                            <ReportDialog targetType="message" targetId={message.id} className="ml-2" />
+                                                        )}
                                                     </p>
                                                 </div>
                                             </div>
@@ -461,7 +468,7 @@ const EnhancedChat = () => {
                                         size="sm"
                                         className="whitespace-nowrap text-xs flex-shrink-0"
                                         onClick={() => handleQuickReply(reply)}
-                                        disabled={sendingMessage}
+                                        disabled={sendingMessage || chatBlocked}
                                     >
                                         {reply}
                                     </Button>
@@ -469,6 +476,7 @@ const EnhancedChat = () => {
                             </div>
                         </div>
 
+                        <BlockedNotice status={blockState} />
                         {/* Message Input */}
                         <div className="border-t border-stone-200 p-4">
                             <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="flex items-center gap-2">
@@ -480,9 +488,9 @@ const EnhancedChat = () => {
                                     }}
                                     placeholder="Type a message..."
                                     className="flex-1"
-                                    disabled={sendingMessage}
+                                    disabled={sendingMessage || chatBlocked}
                                 />
-                                <Button type="submit" disabled={!newMessage.trim() || sendingMessage}>
+                                <Button type="submit" disabled={!newMessage.trim() || sendingMessage || chatBlocked}>
                                     <Send className="h-4 w-4" />
                                 </Button>
                             </form>

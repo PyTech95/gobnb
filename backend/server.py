@@ -943,6 +943,10 @@ async def send_message(data: MessageCreate, current_user: User = Depends(get_cur
     user_id = str(current_user.id)
     if user_id != conv.get('host_id') and user_id != conv.get('guest_id') and current_user.role != 'super_admin':
         raise HTTPException(status_code=403, detail="Not authorized to send message")
+    from safety import blocked_between
+    other_id = conv.get('guest_id') if user_id == conv.get('host_id') else conv.get('host_id')
+    if current_user.role != 'super_admin' and await blocked_between(user_id, str(other_id)):
+        raise HTTPException(status_code=403, detail="You can't message this person because one of you has blocked the other.")
     
     # Create message
     message = {
@@ -1420,6 +1424,9 @@ async def get_messages(partner_id: str, current_user: User = Depends(get_current
 @api_router.post("/chat/messages")
 async def send_message(message: MessageCreate, current_user: User = Depends(get_current_user)):
     from datetime import datetime, timezone
+    from safety import blocked_between
+    if await blocked_between(str(current_user.id), message.receiver_id):
+        raise HTTPException(status_code=403, detail="You can't message this person because one of you has blocked the other.")
     
     msg_doc = {
         "id": str(uuid.uuid4()),
@@ -1948,6 +1955,11 @@ async def websocket_chat(websocket: WebSocket, token: str):
                     content = (data.get("content") or "").strip()
                     if not conversation or user_id not in (conversation.get("host_id"), conversation.get("guest_id")) or not content:
                         continue
+                    from safety import blocked_between
+                    _other = conversation.get("guest_id") if user_id == conversation.get("host_id") else conversation.get("host_id")
+                    if await blocked_between(user_id, str(_other)):
+                        await websocket.send_json({"type": "error", "detail": "You can't message this person because one of you has blocked the other."})
+                        continue
                     # Save message to database
                     message_doc = {
                         "id": str(uuid.uuid4()),
@@ -2047,6 +2059,8 @@ app.include_router(auto_payouts_router)
 from brand import router as brand_router, warm_logo_copy  # noqa: E402
 app.include_router(brand_router)
 from auto_payouts import start_payout_jobs  # noqa: E402
+from safety import router as safety_router  # noqa: E402
+app.include_router(safety_router)
 
 
 @app.on_event("startup")

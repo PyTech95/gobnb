@@ -26,7 +26,7 @@ from motor.motor_asyncio import AsyncIOMotorGridFSBucket
 from pydantic import BaseModel, Field
 
 from server import (  # noqa: E402  (circular import is safe: server is fully loaded)
-    require_perm, has_perm,
+    require_perm, has_perm, optional_user,
     User,
     _has_date_conflict,
     _has_date_conflict_excluding,
@@ -652,7 +652,7 @@ async def _refresh_rating(property_id: str):
         {"$match": {"property_id": property_id}},
         {"$group": {"_id": None, "avg": {"$avg": "$rating"}, "n": {"$sum": 1}}},
     ]).to_list(1)
-    avg, n = (round(agg[0]["avg"], 2), agg[0]["n"]) if agg else (None, 0)
+    avg, n = (round(agg[0]["avg"], 2), agg[0]["n"]) if agg and agg[0].get("avg") is not None else (None, 0)
     await db.properties.update_one(prop_query(property_id), {"$set": {"rating_avg": avg, "review_count": n}})
 
 
@@ -689,7 +689,7 @@ async def create_review(data: ReviewIn, current_user: User = Depends(get_current
 
 
 @router.get("/properties/{property_id}/reviews")
-async def property_reviews(property_id: str, limit: int = 50):
+async def property_reviews(property_id: str, limit: int = 50, viewer=Depends(optional_user)):
     prop = await db.properties.find_one(prop_query(property_id))
     if not prop:
         raise HTTPException(status_code=404, detail="Property not found")
@@ -697,6 +697,11 @@ async def property_reviews(property_id: str, limit: int = 50):
     items = await db.reviews.find({"property_id": {"$in": ids}}, {"_id": 0}).sort("created_at", -1).limit(min(limit, 200)).to_list(200)
     n = len(items)
     avg = round(sum(r["rating"] for r in items) / n, 2) if n else None
+    if viewer:
+        from safety import blocked_ids_for
+        hide = set(await blocked_ids_for(str(viewer.id)))
+        if hide:
+            items = [r for r in items if r.get("guest_id") not in hide]
     cats = {}
     for c in ("cleanliness", "accuracy", "location", "value"):
         vals = [r[c] for r in items if r.get(c)]

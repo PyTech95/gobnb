@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Star } from 'lucide-react';
 import { api } from '../../lib/api';
 import Stars from './Stars';
+import ReportDialog from '../safety/ReportDialog';
 
 const CATS = [['cleanliness', 'Cleanliness'], ['accuracy', 'Accuracy'], ['location', 'Location'], ['value', 'Value']];
 
@@ -47,6 +48,7 @@ export default function ReviewsSection({ propertyId, onSummary }) {
             </div>
             <Stars value={r.rating} size={12} />
             <p className="text-stone-700 mt-1 whitespace-pre-line">{r.comment}</p>
+            <ReportDialog targetType="review" targetId={r.id} className="mt-1" />
             {r.host_reply && (
               <div className="mt-2 ml-3 border-l-2 border-stone-200 pl-3 text-sm text-stone-600">
                 <span className="font-medium">Response from host: </span>{r.host_reply}

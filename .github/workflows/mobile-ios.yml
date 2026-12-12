@@ -18,11 +18,94 @@ on:
         default: 1.0.3
         required: true
       task:
-        description: build = build and upload to TestFlight; listing = fill App Store listing; submit = listing + send to App Review
+        description: build = build and upload to TestFlight; listing = fill App Store listing; submit = listing + send to App Review; demo-video = record the App Review demo on the iPhone Simulator
         type: choice
-        options: [build, listing, submit]
+        options: [build, listing, submit, demo-video]
         default: build
+      demo_city:
+        description: City the demo video searches for (demo-video only)
+        default: Goa
+        required: false
+permissions:
+  contents: write
 jobs:
+  demo-video:
+    # Builds the app with the demo autopilot (frontend/src/demo/autopilot.js), runs it on an
+    # iPhone Simulator against the live backend and records the screen. The video is attached
+    # to a GitHub pre-release "review-video-<run>" and kept as a workflow artifact.
+    if: inputs.task == 'demo-video'
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | grep -E 'Xcode_[0-9.]+\.app$' | sort -V | tail -1)
+          echo "Using $X"; sudo xcode-select -s "$X"; xcodebuild -version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: frontend/yarn.lock
+      - name: Build web app with demo autopilot
+        working-directory: frontend
+        env:
+          CI: "false"
+          REACT_APP_DEMO_AUTOPILOT: "1"
+          REACT_APP_DEMO_CITY: ${{ inputs.demo_city || 'Goa' }}
+          REACT_APP_BACKEND_URL: ${{ secrets.REACT_APP_BACKEND_URL || 'https://gobnb.co.in' }}
+          REACT_APP_PUBLIC_WEB_URL: ${{ secrets.REACT_APP_PUBLIC_WEB_URL || 'https://gobnb.co.in' }}
+        run: yarn install --frozen-lockfile && yarn build && npx cap sync ios
+      - name: Build for the iOS Simulator
+        working-directory: frontend/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=${{ inputs.version_name }} build | tail -5
+          find "$RUNNER_TEMP/dd/Build/Products" -name App.app -maxdepth 2
+      - name: Boot an iPhone, install, record
+        run: |
+          set -x
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          d=json.load(sys.stdin)["devices"]
+          best=None
+          for rt,devs in d.items():
+              if "iOS" not in rt: continue
+              for x in devs:
+                  n=x["name"]
+                  if n.startswith("iPhone") and "Pro" in n and "Max" not in n:
+                      key=(rt, n)
+                      if best is None or key>best[0]: best=(key,x["udid"])
+          print(best[1] if best else "")')
+          [ -n "$UDID" ] || UDID=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone[^(]*\(([0-9A-F-]{36})\)' | grep -oE '[0-9A-F-]{36}')
+          echo "Simulator $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products" -name App.app -maxdepth 2 | head -1)
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p "$RUNNER_TEMP/out"
+          sleep 5
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$RUNNER_TEMP/out/gobnb-ios-demo.mp4" &
+          REC=$!
+          sleep 3
+          xcrun simctl launch "$UDID" com.gobnb.app
+          for i in $(seq 1 26); do sleep 10; xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/out/shot-$(printf %03d $((i*10))).png" >/dev/null 2>&1 || true; done
+          kill -INT $REC; wait $REC || true
+          ls -la "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-demo-video
+          path: ${{ runner.temp }}/out
+      - name: Publish video as a pre-release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/out"
+          zip -q shots.zip shot-*.png
+          gh release create "review-video-${{ github.run_number }}" gobnb-ios-demo.mp4 shots.zip \
+            --repo "${{ github.repository }}" --prerelease --target "${{ github.sha }}" \
+            --title "App Review demo video (run ${{ github.run_number }})" --notes "iPhone Simulator recording of the demo autopilot."
   listing:
     if: inputs.task == 'listing' || inputs.task == 'submit'
     runs-on: ubuntu-latest

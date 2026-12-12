@@ -950,7 +950,7 @@ async def become_host(current_user: User = Depends(get_current_user)):
 @router.delete("/auth/me")
 async def delete_account(data: DeleteAccountIn, current_user: User = Depends(get_current_user)):
     """Store requirement (Google Play / App Store): users can delete their account in the app."""
-    if data.confirm != "DELETE":
+    if (data.confirm or "").strip().upper() != "DELETE":
         raise HTTPException(status_code=400, detail='Type DELETE to confirm')
     user = await db.users.find_one({"_id": oid(current_user.id)})
     if user.get("password") and not verify_password(data.password or "", user["password"]):

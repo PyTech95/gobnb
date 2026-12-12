@@ -141,6 +141,17 @@
   .min-h-screen {
     min-height: 100dvh;
   }
+
+  /* Nothing may push the page sideways (the app looked shifted/cut off after the help chat) */
+  html, body {
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
+  /* iOS zooms into any field under 16px and then stays zoomed: keep fields at 16px on phones */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select {
+    font-size: 16px !important;
+  }
 }
 
 /* Animation classes */

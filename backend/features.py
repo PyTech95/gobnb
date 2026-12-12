@@ -749,6 +749,8 @@ async def get_wishlist(current_user: User = Depends(get_current_user)):
     for w in rows:
         p = await db.properties.find_one(prop_query(w["property_id"]))
         if p and p.get("is_approved"):
+            from ai_pricing import apply_public_price
+            await apply_public_price(p)
             p["id"] = str(p["_id"])
             out.append(clean(p))
     return out
@@ -816,7 +818,8 @@ async def search_properties(
     if max_price is not None:
         price["$lte"] = max_price
     if price:
-        q["price_per_night"] = price
+        # AI-priced listings are checked against their real price for these dates below
+        q.setdefault("$and", []).append({"$or": [{"ai_pricing": True}, {"price_per_night": price}]})
     if instant_book:
         q["instant_book"] = True
     if guests:
@@ -837,15 +840,22 @@ async def search_properties(
 
     ci = _to_utc(check_in) if check_in else None
     co = _to_utc(check_out) if check_out else None
+    from ai_pricing import apply_public_price
     out = []
     for p in rows:
         pid = str(p["_id"])
         if ci and co and await _has_date_conflict(pid, ci, co):
             continue
+        await apply_public_price(p, ci.date() if ci else None, co.date() if co else None)
+        if p.get("ai_pricing_active") and ((min_price is not None and p["price_per_night"] < min_price)
+                                           or (max_price is not None and p["price_per_night"] > max_price)):
+            continue
         p["id"] = pid
         out.append(clean(p))
         if len(out) >= limit:
             break
+    if sort in ("price_asc", "price_desc"):
+        out.sort(key=lambda r: r.get("price_per_night") or 0, reverse=sort == "price_desc")
     if not out and location and not _retry and skip == 0:
         # Typo or unknown spelling ("Shimal", "Banglore"): search the place the guest most likely meant.
         from discovery import fuzzy_location

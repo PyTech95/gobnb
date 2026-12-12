@@ -7,7 +7,7 @@ import {
     Home, Calendar, BookOpen, DollarSign, User,
     Plus, Bell, Settings, LogOut, ChevronRight, 
     MessageSquare, Clock, CheckCircle, TrendingUp,
-    Star, MapPin, Users, AlertCircle, ArrowRight
+    Star, MapPin, Users, AlertCircle, ArrowRight, ShieldCheck
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -16,18 +16,23 @@ import { MobileCard, FloatingActionButton } from '../../components/MobileAppLayo
 
 // Import sub-components
 import HostProperties from '../host/HostProperties';
-import HostCalendar from '../host/HostCalendar';
+import HostDocuments from '../../components/host/HostDocuments';
+import ZeroCommissionCard from '../../components/host/ZeroCommissionCard';
+import ListingHealthCard from '../../components/host/ListingHealthCard';
+import HostCalendarPricing from '../host/HostCalendarPricing';
 import HostBookings from '../host/HostBookings';
 import HostEarnings from '../host/HostEarnings';
 import HostSettings from '../host/HostSettings';
-import HostChat from '../host/HostChat';
+import EnhancedChat from '../host/EnhancedChat';
 import BookingChat from '../host/BookingChat';
 
 
 const MobileHostDashboard = () => {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
-    const [activeTab, setActiveTab] = useState('home');
+    const initialParams = new URLSearchParams(window.location.search);
+    const [activeTab, setActiveTab] = useState(initialParams.get('list') ? 'properties' : initialParams.get('tab') || 'home');
+    const [autoOpenWizard] = useState(!!initialParams.get('list'));
     const [selectedBooking, setSelectedBooking] = useState(null);
     const [stats, setStats] = useState({
         pendingRequests: 0,
@@ -102,18 +107,45 @@ const MobileHostDashboard = () => {
     // Command Center Home Page
     const renderHomeTab = () => (
         <div className="p-4 space-y-5">
-            {/* Header with greeting */}
-            <div className="flex items-center justify-between">
-                <div>
-                    <p className="text-stone-500 text-sm">Good {new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'},</p>
-                    <h1 className="text-2xl font-bold text-stone-900">{user?.name?.split(' ')[0] || 'Host'}</h1>
+            <ZeroCommissionCard onImport={() => setActiveTab('properties')} onVerify={() => setActiveTab('verification')} />
+            <ListingHealthCard compact onGo={(go) => setActiveTab({ editor: 'properties', calendar: 'calendar', 'ota-sync': 'properties', verification: 'verification', earnings: 'payments' }[go] || 'properties')} />
+            {/* Hero: greeting, this month's earnings and quick actions */}
+            <div className="relative overflow-hidden rounded-3xl p-5 text-white shadow-lg shadow-orange-900/20"
+                style={{ background: 'linear-gradient(140deg, #9a3412 0%, #e07b39 55%, #f59e0b 100%)' }} data-testid="host-hero">
+                <svg className="absolute -right-10 -top-10 h-44 w-44 opacity-15" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="white" /></svg>
+                <div className="relative flex items-center justify-between">
+                    <div>
+                        <p className="text-white/80 text-sm">Good {new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'},</p>
+                        <h1 className="text-2xl font-bold">{user?.name?.split(' ')[0] || 'Host'} 👋</h1>
+                    </div>
+                    <Avatar className="h-12 w-12 border-2 border-white/80 shadow-lg">
+                        <AvatarImage src={user?.avatar_url} />
+                        <AvatarFallback className="bg-white/20 text-white font-bold">{user?.name?.charAt(0) || 'H'}</AvatarFallback>
+                    </Avatar>
                 </div>
-                <Avatar className="h-12 w-12 border-2 border-white shadow-lg">
-                    <AvatarImage src={user?.avatar_url} />
-                    <AvatarFallback className="bg-primary text-white font-bold">
-                        {user?.name?.charAt(0) || 'H'}
-                    </AvatarFallback>
-                </Avatar>
+                <button onClick={() => setActiveTab('payments')} className="relative mt-5 block text-left w-full">
+                    <p className="text-sm text-white/80">This month's earnings</p>
+                    <p className="text-4xl font-bold tracking-tight mt-0.5">₹{stats.monthlyEarnings.toLocaleString('en-IN')}</p>
+                    {stats.changePercent != null && (
+                        <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-xs">
+                            <TrendingUp className="h-3.5 w-3.5" />{stats.changePercent >= 0 ? '+' : ''}{stats.changePercent}% vs last month
+                        </span>
+                    )}
+                </button>
+                <div className="relative mt-5 grid grid-cols-4 gap-2">
+                    {[
+                        { label: 'Listings', icon: Home, tab: 'properties' },
+                        { label: 'Calendar', icon: Calendar, tab: 'calendar' },
+                        { label: 'Inbox', icon: MessageSquare, tab: 'messages' },
+                        { label: 'Payouts', icon: DollarSign, tab: 'payments' },
+                    ].map(({ label, icon: Icon, tab }) => (
+                        <button key={tab} onClick={() => setActiveTab(tab)}
+                            className="flex flex-col items-center gap-1.5 rounded-2xl bg-white/15 py-3 backdrop-blur active:scale-95 transition-transform">
+                            <Icon className="h-5 w-5" />
+                            <span className="text-[11px] font-medium">{label}</span>
+                        </button>
+                    ))}
+                </div>
             </div>
 
             {/* Urgent: Booking Requests */}
@@ -176,7 +208,7 @@ const MobileHostDashboard = () => {
 
             {/* Today's Overview */}
             <div>
-                <h2 className="font-bold text-stone-900 mb-3">Today's Overview</h2>
+                <h2 className="font-bold text-stone-900 mb-3">Today at a glance</h2>
                 <div className="grid grid-cols-2 gap-3">
                     <MobileCard className="p-4">
                         <div className="flex items-center gap-2 mb-2">
@@ -218,28 +250,6 @@ const MobileHostDashboard = () => {
                     </MobileCard>
                 </div>
             </div>
-
-            {/* This Month's Earnings */}
-            <MobileCard className="p-4 bg-gradient-to-br from-green-500 to-green-600">
-                <div className="flex items-center justify-between text-white">
-                    <div>
-                        <p className="text-sm opacity-80">This month's earnings</p>
-                        <p className="text-3xl font-bold mt-1">₹{stats.monthlyEarnings.toLocaleString('en-IN')}</p>
-                        {stats.changePercent != null && (
-                            <div className="flex items-center gap-1 mt-1 text-white/70 text-sm">
-                                <TrendingUp className="h-4 w-4" />
-                                <span>{stats.changePercent >= 0 ? '+' : ''}{stats.changePercent}% from last month</span>
-                            </div>
-                        )}
-                    </div>
-                    <button 
-                        onClick={() => setActiveTab('payments')}
-                        className="p-3 bg-white/20 rounded-full"
-                    >
-                        <ArrowRight className="h-5 w-5" />
-                    </button>
-                </div>
-            </MobileCard>
 
             {/* Pending Actions */}
             {stats.unreadMessages > 0 && (
@@ -323,6 +333,14 @@ const MobileHostDashboard = () => {
                     <ChevronRight className="h-5 w-5 text-stone-400" />
                 </button>
                 <button 
+                    onClick={() => setActiveTab('verification')}
+                    className="w-full flex items-center gap-4 p-4 border-b border-stone-100"
+                >
+                    <ShieldCheck className="h-5 w-5 text-stone-500" />
+                    <span className="flex-1 text-left font-medium">Verification (documents)</span>
+                    <ChevronRight className="h-5 w-5 text-stone-400" />
+                </button>
+                <button 
                     onClick={() => setActiveTab('settings')}
                     className="w-full flex items-center gap-4 p-4 border-b border-stone-100"
                 >
@@ -361,13 +379,15 @@ const MobileHostDashboard = () => {
             case 'bookings':
                 return <HostBookings />;
             case 'calendar':
-                return <HostCalendar />;
+                return <HostCalendarPricing aboveTabBar />;
             case 'payments':
                 return <HostEarnings />;
             case 'properties':
-                return <HostProperties isMobile={true} />;
+                return <HostProperties isMobile={true} autoOpen={autoOpenWizard} />;
+            case 'verification':
+                return <div className="p-4"><HostDocuments /></div>;
             case 'messages':
-                return <HostChat />;
+                return <div className="h-[calc(100dvh-8.5rem)]"><EnhancedChat /></div>;
             case 'settings':
                 return <HostSettings />;
             case 'profile':
@@ -400,6 +420,7 @@ const MobileHostDashboard = () => {
             case 'calendar': return 'Calendar';
             case 'payments': return 'Payments';
             case 'properties': return 'Properties';
+            case 'verification': return 'Verification';
             case 'messages': return 'Messages';
             case 'settings': return 'Settings';
             case 'profile': return 'Menu';
@@ -408,7 +429,7 @@ const MobileHostDashboard = () => {
         }
     };
 
-    const showBackButton = ['properties', 'messages', 'settings'].includes(activeTab);
+    const showBackButton = ['properties', 'messages', 'settings', 'verification'].includes(activeTab);
     const hideHeader = activeTab === 'chat';
     const hideNav = activeTab === 'chat';
 
@@ -446,7 +467,7 @@ const MobileHostDashboard = () => {
                         {bottomTabs.map(tab => {
                             const Icon = tab.icon;
                             const isActive = activeTab === tab.id || 
-                                (tab.id === 'profile' && ['properties', 'messages', 'settings'].includes(activeTab));
+                                (tab.id === 'profile' && ['properties', 'messages', 'settings', 'verification'].includes(activeTab));
                             const hasBadge = tab.id === 'home' && stats.pendingRequests > 0;
                             
                             return (

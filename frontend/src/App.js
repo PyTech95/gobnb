@@ -11,20 +11,25 @@ import ResetPasswordPage from './pages/ResetPasswordPage';
 import LegalPage from './pages/LegalPage';
 import NewHostDashboard from './pages/NewHostDashboard';
 import GuestDashboard from './pages/GuestDashboard';
-import AdminDashboard from './pages/AdminDashboard';
 import SuperAdminDashboard from './pages/SuperAdminDashboard';
 import PropertyDetails from './pages/PropertyDetails';
 import HostLandingPage from './pages/HostLandingPage';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
-import InstallPWA from './components/InstallPWA';
 
 // Mobile Pages
 import MobileLanding from './pages/mobile/MobileLanding';
 import MobileHostDashboard from './pages/mobile/MobileHostDashboard';
 import MobileAdminDashboard from './pages/mobile/MobileAdminDashboard';
+import AppWelcome from './pages/mobile/AppWelcome';
+import CookieConsent, { RouteTracker } from './components/CookieConsent';
+import SupportWidget from './components/SupportWidget';
+import ReviewPrompt from './components/ReviewPrompt';
 import { GOOGLE_CLIENT_ID, GOOGLE_ENABLED } from './lib/config';
 import { isNativeApp } from './lib/native';
+import CityPage from './pages/growth/CityPage';
+import ComparePage from './pages/growth/ComparePage';
+import InvoicePage from './pages/growth/InvoicePage';
 
 // Hook to detect mobile
 const useIsMobile = () => {
@@ -99,6 +104,16 @@ const Layout = ({ children }) => {
     return <DesktopLayout>{children}</DesktopLayout>;
 };
 
+// Android / iOS app: open on the sign-in screen (Airbnb-style) when nobody is signed in.
+const AppHome = () => {
+    const { user, loading } = useAuth();
+    if (isNativeApp && loading) return <div className="min-h-screen bg-white" />;
+    if (isNativeApp && !loading && !user && !sessionStorage.getItem('gobnb_welcome_done')) {
+        return <Navigate to="/welcome" replace />;
+    }
+    return <MobileLanding />;
+};
+
 // Responsive Landing Page
 const ResponsiveLandingPage = () => {
     const isMobile = useIsMobile();
@@ -124,7 +139,7 @@ function AppRoutes() {
     <Routes>
       {/* Super Admin Routes - Full Dashboard without Navbar/Footer */}
       <Route path="/super-admin/*" element={
-          <ProtectedRoute allowedRoles={['super_admin']}>
+          <ProtectedRoute allowedRoles={['super_admin', 'admin']}>
               <ResponsiveSuperAdminDashboard />
           </ProtectedRoute>
       } />
@@ -136,12 +151,18 @@ function AppRoutes() {
           </ProtectedRoute>
       } />
       
+      {/* City pages (SEO), compare saved places, booking invoice: same on phone and desktop */}
+      <Route path="/stays/:city" element={<CityPage />} />
+      <Route path="/compare" element={<ComparePage />} />
+      <Route path="/invoice/:bookingId" element={<ProtectedRoute allowedRoles={['guest', 'host', 'admin', 'super_admin']}><InvoicePage /></ProtectedRoute>} />
+
       {/* Mobile routes without Layout wrapper */}
       {isMobile ? (
         <Route path="*" element={
           <>
           <Routes>
-            <Route path="/" element={<MobileLanding />} />
+            <Route path="/" element={<AppHome />} />
+            <Route path="/welcome" element={<AppWelcome />} />
             <Route path="/explore" element={<MobileLanding key="explore" />} />
             <Route path="/login" element={<AuthPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -178,6 +199,7 @@ function AppRoutes() {
               <LandingPage />
             </>
           } />
+          <Route path="/welcome" element={<Navigate to="/login" replace />} />
           <Route path="/properties/:id" element={
             <>
               <PropertyDetails />
@@ -210,11 +232,7 @@ function AppRoutes() {
             <Layout>
               <Routes>
                 {/* Admin Routes */}
-                <Route path="/admin/dashboard" element={
-                    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
-                        <AdminDashboard />
-                    </ProtectedRoute>
-                } />
+                <Route path="/admin/dashboard" element={<Navigate to="/super-admin" replace />} />
                 
                 {/* Fallback */}
                 <Route path="*" element={<Navigate to="/" />} />
@@ -232,8 +250,11 @@ function App() {
     <AuthProvider>
       <BrowserRouter>
         <AppRoutes />
+        <RouteTracker />
+        <SupportWidget />
+        <ReviewPrompt />
+        <CookieConsent />
         <Toaster position="top-center" richColors closeButton />
-        <InstallPWA />
       </BrowserRouter>
     </AuthProvider>
   );

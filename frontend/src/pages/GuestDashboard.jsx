@@ -128,68 +128,75 @@ const GuestDashboard = () => {
             cancelled: 'bg-red-100 text-red-700',
             rejected: 'bg-red-100 text-red-700'
         };
-        return <Badge className={colors[status] || 'bg-stone-100'}>{statusLabel(booking)}</Badge>;
+        return <Badge className={`${colors[status] || 'bg-stone-100'} rounded-full shadow-sm border-0`}>{statusLabel(booking)}</Badge>;
+    };
+
+    const daysUntil = (d) => Math.ceil((new Date(d) - new Date()) / 86400000);
+    const tripHint = (b) => {
+        if (['cancelled', 'rejected', 'completed'].includes(b.status)) return null;
+        const d = daysUntil(b.check_in);
+        if (d > 1) return `Check-in in ${d} days`;
+        if (d === 1) return 'Check-in tomorrow';
+        if (new Date(b.check_out) > new Date()) return 'Happening now';
+        return null;
     };
 
     const BookingCard = ({ booking }) => (
-        <Card className="overflow-hidden hover:shadow-md transition-shadow">
-            <div className="flex flex-col md:flex-row">
-                {/* Property Image */}
-                <div className="md:w-48 h-32 md:h-auto">
-                    <img 
-                        src={booking.property_image || 'https://images.unsplash.com/photo-1564013799919-ab600027ffc6?w=400'}
+        <Card className="overflow-hidden rounded-2xl border-stone-200 hover:shadow-lg transition-shadow" data-testid="trip-card">
+            <div className="flex flex-col sm:flex-row">
+                <div className="relative sm:w-56 h-40 sm:h-auto shrink-0 bg-stone-100">
+                    <img
+                        src={booking.property_image || '/icons/icon-512.png'}
                         alt={booking.property_name || 'Property'}
                         className="w-full h-full object-cover"
+                        onError={(e) => { if (!e.target.src.endsWith('/icons/icon-512.png')) e.target.src = '/icons/icon-512.png'; }}
                     />
+                    <div className="absolute top-3 left-3">{getStatusBadge(booking)}</div>
+                    {tripHint(booking) && (
+                        <span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-2.5 py-1 text-xs font-semibold text-stone-900 shadow">{tripHint(booking)}</span>
+                    )}
                 </div>
-                
-                {/* Booking Details */}
-                <CardContent className="flex-1 p-4">
-                    <div className="flex items-start justify-between mb-2">
-                        <div>
-                            <h3 className="font-semibold text-lg text-stone-900">
-                                {booking.property_name || 'Property Booking'}
-                            </h3>
-                            <p className="text-sm text-stone-500 flex items-center gap-1">
-                                <MapPin className="h-3 w-3" />
-                                {booking.property_location || 'Location'}
-                            </p>
+
+                <CardContent className="flex-1 p-4 md:p-5">
+                    <h3 className="font-semibold text-lg text-stone-900 leading-snug">{booking.property_name || 'Property Booking'}</h3>
+                    <p className="text-sm text-stone-500 flex items-center gap-1 mt-0.5">
+                        <MapPin className="h-3.5 w-3.5" />{booking.property_location || 'Location'}
+                    </p>
+
+                    <div className="grid grid-cols-3 gap-2 mt-4 text-sm">
+                        <div className="rounded-xl bg-stone-50 px-3 py-2">
+                            <p className="text-[11px] uppercase tracking-wide text-stone-500">Check-in</p>
+                            <p className="font-semibold">{format(new Date(booking.check_in), 'd MMM')}</p>
                         </div>
-                        {getStatusBadge(booking)}
+                        <div className="rounded-xl bg-stone-50 px-3 py-2">
+                            <p className="text-[11px] uppercase tracking-wide text-stone-500">Checkout</p>
+                            <p className="font-semibold">{format(new Date(booking.check_out), 'd MMM')}</p>
+                        </div>
+                        <div className="rounded-xl bg-stone-50 px-3 py-2">
+                            <p className="text-[11px] uppercase tracking-wide text-stone-500">Guests</p>
+                            <p className="font-semibold">{booking.guests || 1}</p>
+                        </div>
                     </div>
-                    
-                    <div className="flex flex-wrap gap-4 text-sm text-stone-600 mt-3">
-                        <span className="flex items-center gap-1">
-                            <Calendar className="h-4 w-4" />
-                            {format(new Date(booking.check_in), 'MMM d')} - {format(new Date(booking.check_out), 'MMM d, yyyy')}
-                        </span>
-                        <span className="flex items-center gap-1">
-                            <Users className="h-4 w-4" />
-                            {booking.guests} guests
-                        </span>
-                    </div>
-                    
+
                     <div className="flex flex-wrap items-center justify-between gap-2 mt-4 pt-3 border-t border-stone-100">
                         <span className="font-bold text-lg">{formatINR(booking.total_price)}</span>
                         <div className="flex flex-wrap gap-2">
                             {booking.status === 'pending' && booking.payment_status === 'unpaid' && (
-                                <Button size="sm" onClick={() => setPayBooking(booking)} data-testid="pay-now">Pay now</Button>
+                                <Button size="sm" className="rounded-full" onClick={() => setPayBooking(booking)} data-testid="pay-now">Pay now</Button>
                             )}
                             {canReview(booking) && (
-                                <Button size="sm" onClick={() => setReviewBooking(booking)}>
+                                <Button size="sm" className="rounded-full" onClick={() => setReviewBooking(booking)}>
                                     <Star className="h-4 w-4 mr-1" />Write review
                                 </Button>
                             )}
-                            <Button variant="outline" size="sm" onClick={() => handleMessageHost(booking)}>
-                                <MessageSquare className="h-4 w-4 mr-1" />
-                                Message Host
+                            <Button variant="outline" size="sm" className="rounded-full" onClick={() => handleMessageHost(booking)}>
+                                <MessageSquare className="h-4 w-4 mr-1" />Message host
                             </Button>
                             {canCancel(booking) && (
-                                <Button variant="ghost" size="sm" className="text-red-600" onClick={() => setCancelBooking(booking)}>Cancel</Button>
+                                <Button variant="ghost" size="sm" className="rounded-full text-red-600" onClick={() => setCancelBooking(booking)}>Cancel</Button>
                             )}
-                            <Button variant="ghost" size="sm" onClick={() => handleViewDetails(booking)}>
-                                View Details
-                                <ChevronRight className="h-4 w-4 ml-1" />
+                            <Button variant="ghost" size="sm" className="rounded-full" onClick={() => handleViewDetails(booking)}>
+                                Details<ChevronRight className="h-4 w-4 ml-1" />
                             </Button>
                         </div>
                     </div>
@@ -295,7 +302,10 @@ const GuestDashboard = () => {
                 </div>
                 {view === 'saved' && (
                     <div>
-                        <h1 className="text-2xl md:text-3xl font-bold text-stone-900 mb-6">Saved places</h1>
+                        <div className="flex items-center justify-between gap-3 mb-6">
+                            <h1 className="text-2xl md:text-3xl font-bold text-stone-900">Saved places</h1>
+                            {saved?.length > 1 && <Link to="/compare" className="px-4 py-2 rounded-full border border-stone-300 text-sm font-medium hover:border-stone-500" data-testid="compare-saved">Compare</Link>}
+                        </div>
                         {saved === null ? <div className="bg-stone-100 h-40 rounded-xl animate-pulse" /> :
                          saved.length === 0 ? <EmptyState message="Nothing saved yet" icon={Heart} /> : (
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -456,6 +466,9 @@ const GuestDashboard = () => {
                                 </div>
                                 {selectedBooking.payment_status && (
                                     <p className="text-sm text-stone-500 mt-1">Payment: {selectedBooking.payment_status.replace('_', ' ')}{selectedBooking.refund_amount ? ` · refund ${formatINR(selectedBooking.refund_amount)}` : ''}</p>
+                                )}
+                                {selectedBooking.payment_status && selectedBooking.payment_status !== 'unpaid' && (
+                                    <Link to={`/invoice/${selectedBooking.id}`} className="inline-block text-sm font-medium underline mt-2" data-testid="download-invoice">Download invoice</Link>
                                 )}
                             </div>
 

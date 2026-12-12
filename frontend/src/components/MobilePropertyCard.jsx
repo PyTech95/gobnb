@@ -1,5 +1,6 @@
 import React from 'react';
 import { Heart, Star, MapPin, Users, Bed, Bath } from 'lucide-react';
+import { placeShort } from '../lib/place';
 import { Card } from './ui/card';
 
 const MobilePropertyCard = ({ property, onClick }) => {
@@ -46,7 +47,7 @@ const MobilePropertyCard = ({ property, onClick }) => {
                 {/* Location */}
                 <div className="flex items-center gap-1 text-xs text-stone-500 mb-2">
                     <MapPin className="h-3 w-3" />
-                    <span className="line-clamp-1">{property.location}</span>
+                    <span className="line-clamp-1">{placeShort(property.location)}</span>
                 </div>
 
                 {/* Property Details */}

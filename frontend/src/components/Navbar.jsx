@@ -1,5 +1,6 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { CompactSearch } from './search/SmartSearch';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,6 +17,7 @@ import { LOGO_URL } from '../lib/brand';
 
 const Navbar = () => {
     const { user, logout } = useAuth();
+    const { pathname } = useLocation();
 
     return (
         <nav className="bg-white border-b border-stone-200 sticky top-0 z-50 shadow-sm">
@@ -30,12 +32,17 @@ const Navbar = () => {
                         />
                     </Link>
 
+                    {/* Search from any page (opens the home page with results) */}
+                    {!/^\/(login|register|reset-password|invoice)/.test(pathname) && (
+                        <div className="hidden lg:flex"><CompactSearch /></div>
+                    )}
+
                     {/* Right Side Actions */}
                     <div className="flex items-center gap-6">
                         {user ? (
                             <>
-                                {user.role === 'super_admin' && (
-                                    <Link to="/super-admin" className="text-sm font-medium text-stone-600 hover:text-primary transition-colors hidden sm:block">Super Admin</Link>
+                                {['super_admin', 'admin'].includes(user.role) && (
+                                    <Link to="/super-admin" className="text-sm font-medium text-stone-600 hover:text-primary transition-colors hidden sm:block">{user.role === 'admin' ? 'Admin' : 'Super Admin'}</Link>
                                 )}
 
                                 <DropdownMenu>
@@ -60,7 +67,7 @@ const Navbar = () => {
                                             </Link>
                                         </DropdownMenuItem>
                                         <DropdownMenuItem asChild>
-                                            <Link to="#" className="cursor-pointer">
+                                            <Link to={user.role === 'host' ? '/host/dashboard?tab=settings' : '/dashboard'} className="cursor-pointer">
                                                 <User className="mr-2 h-4 w-4" />
                                                 <span>Profile</span>
                                             </Link>

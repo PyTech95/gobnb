@@ -263,7 +263,7 @@ const NewHostDashboard = () => {
                                 <span>Bank Details</span>
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem onClick={() => navigate('/dashboard')} data-testid="switch-to-travelling">
+                            <DropdownMenuItem onClick={() => navigate('/')} data-testid="switch-to-travelling">
                                 <User className="mr-2 h-4 w-4" />
                                 <span>Switch to travelling</span>
                             </DropdownMenuItem>

@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { openSupport } from '../../components/SupportWidget';
 import { api } from '../../lib/api';
 import NotificationBell from '../../components/features/NotificationBell';
 import { useAuth } from '../../context/AuthContext';
@@ -350,9 +351,18 @@ const MobileHostDashboard = () => {
                 </button>
             </MobileCard>
 
+            <Button
+                onClick={() => openSupport({ category: 'listing' })}
+                variant="outline"
+                className="w-full h-12 mb-3"
+                data-testid="host-menu-help"
+            >
+                Help &amp; support
+            </Button>
+
             {/* One app, two modes */}
             <Button
-                onClick={() => navigate('/dashboard')}
+                onClick={() => navigate('/', { replace: true })}
                 variant="outline"
                 className="w-full h-12 mb-3"
                 data-testid="switch-to-travelling"
@@ -429,6 +439,31 @@ const MobileHostDashboard = () => {
         }
     };
 
+    // Phone Back (Android button, iOS swipe, header arrow) goes to the previous host screen
+    // instead of leaving the host app: every tab change is a history entry.
+    const location = useLocation();
+    const firstTabSync = useRef(true);
+    useEffect(() => {
+        const inHistory = location.state?.hostTab;
+        const here = location.pathname + location.search;
+        if (firstTabSync.current) {
+            firstTabSync.current = false;
+            if (inHistory !== activeTab) navigate(here, { replace: true, state: { hostTab: activeTab } });
+            return;
+        }
+        if (inHistory !== activeTab) navigate(here, { state: { hostTab: activeTab } });
+        // eslint-disable-next-line
+    }, [activeTab]);
+    useEffect(() => {
+        const t = location.state?.hostTab;
+        if (t && t !== activeTab) setActiveTab(t);
+        // eslint-disable-next-line
+    }, [location.key]);
+    const goBack = () => {
+        if (window.history.state && window.history.state.idx > 0) navigate(-1);
+        else setActiveTab('profile');
+    };
+
     const showBackButton = ['properties', 'messages', 'settings', 'verification'].includes(activeTab);
     const hideHeader = activeTab === 'chat';
     const hideNav = activeTab === 'chat';
@@ -441,8 +476,10 @@ const MobileHostDashboard = () => {
                     <div className="flex items-center h-14 px-4">
                         {showBackButton ? (
                             <button 
-                                onClick={() => setActiveTab('home')}
+                                onClick={goBack}
                                 className="p-2 -ml-2 hover:bg-stone-100 rounded-full"
+                                aria-label="Back"
+                                data-testid="host-back"
                             >
                                 <ChevronRight className="h-6 w-6 rotate-180" />
                             </button>

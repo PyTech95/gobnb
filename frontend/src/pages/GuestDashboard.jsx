@@ -33,6 +33,10 @@ import NotificationBell from '../components/features/NotificationBell';
 import AccountSettings from '../components/features/AccountSettings';
 import PropertyGridCard from '../components/features/PropertyGridCard';
 import ArrivalGuide from '../components/features/ArrivalGuide';
+import { GuestBottomNav } from '../components/MobileAppLayout';
+import { isNativeApp } from '../lib/native';
+import { ChevronLeft, Headphones } from 'lucide-react';
+import { openSupport } from '../components/SupportWidget';
 
 
 const GuestDashboard = () => {
@@ -60,6 +64,16 @@ const GuestDashboard = () => {
     const [cancelBooking, setCancelBooking] = useState(null);
     const [reviewBooking, setReviewBooking] = useState(null);
     const [saved, setSaved] = useState(null);
+    const [isPhone, setIsPhone] = useState(() => isNativeApp || window.innerWidth < 768);
+    useEffect(() => {
+        const r = () => setIsPhone(isNativeApp || window.innerWidth < 768);
+        window.addEventListener('resize', r);
+        return () => window.removeEventListener('resize', r);
+    }, []);
+    const goBack = () => {
+        if (window.history.state && window.history.state.idx > 0) navigate(-1);
+        else navigate('/', { replace: true });
+    };
 
     useEffect(() => {
         if (view === 'saved') api.get('/wishlist').then(r => setSaved(r.data)).catch(() => setSaved([]));
@@ -223,12 +237,19 @@ const GuestDashboard = () => {
     return (
         <div className="min-h-screen bg-stone-50">
             {/* Header */}
-            <header className="bg-white border-b border-stone-200 sticky top-0 z-50">
+            <header className="bg-white border-b border-stone-200 sticky top-0 z-50 safe-area-top">
                 <div className="max-w-7xl mx-auto px-4 lg:px-8">
                     <div className="flex items-center justify-between h-16">
-                        <Link to="/" className="flex items-center gap-2">
-                            <img src={LOGO_URL} alt="GoBnB" className="h-10" />
-                        </Link>
+                        <div className="flex items-center gap-1 min-w-0">
+                            {isPhone && (
+                                <button onClick={goBack} className="p-2 -ml-2 rounded-full hover:bg-stone-100 active:scale-95" aria-label="Back" data-testid="dashboard-back">
+                                    <ChevronLeft className="h-6 w-6" />
+                                </button>
+                            )}
+                            <Link to="/" className="flex items-center gap-2">
+                                <img src={LOGO_URL} alt="GoBnB" className={isPhone ? 'h-8' : 'h-10'} />
+                            </Link>
+                        </div>
                         
                         <div className="flex items-center gap-2 md:gap-4">
                             <NotificationBell />
@@ -318,6 +339,19 @@ const GuestDashboard = () => {
                     <div>
                         <h1 className="text-2xl md:text-3xl font-bold text-stone-900 mb-6">Account</h1>
                         <AccountSettings />
+                        {isPhone && (
+                            <div className="mt-6 space-y-3">
+                                <Button onClick={() => openSupport()} variant="outline" className="w-full h-12" data-testid="account-help">
+                                    <Headphones className="h-4 w-4 mr-2" />Help &amp; support
+                                </Button>
+                                <Button onClick={switchToHosting} variant="outline" className="w-full h-12" data-testid="switch-to-hosting-account">
+                                    <Home className="h-4 w-4 mr-2" />{user?.role === 'host' ? 'Switch to hosting' : 'Become a host'}
+                                </Button>
+                                <Button onClick={() => { logout(); navigate('/'); }} variant="outline" className="w-full h-12 text-red-600 border-red-200">
+                                    <LogOut className="h-4 w-4 mr-2" />Log out
+                                </Button>
+                            </div>
+                        )}
                     </div>
                 )}
                 {view === 'trips' && (<>
@@ -516,6 +550,7 @@ const GuestDashboard = () => {
                     />
                 </DialogContent>
             </Dialog>
+            {isPhone && <GuestBottomNav />}
         </div>
     );
 };

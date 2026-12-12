@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { useAuth } from '../context/AuthContext';
 import { api, errorMessage } from '../lib/api';
 import { track } from '../lib/analytics';
+import { isNativeApp } from '../lib/native';
 
 const QUICK = [
     { q: 'How do refunds work?', a: 'Refunds follow the listing\'s cancellation policy (Flexible, Moderate or Strict) and reach your original payment method in 5-7 working days. You can see the exact refund before cancelling in Trips.' },
@@ -37,6 +38,11 @@ const time = (iso) => { try { return new Date(iso).toLocaleTimeString('en-IN', {
 export const openSupport = (detail = {}) => window.dispatchEvent(new CustomEvent('gobnb:support', { detail }));
 
 const HIDE_ON = ['/super-admin', '/admin', '/login', '/reset-password', '/welcome'];
+// On phones the floating button covered buttons, form fields and the tab bar on busy
+// screens. There it only shows on Home and Explore; other screens open help from their
+// own "Help & support" entry (Account, host Menu, host Today) via openSupport().
+const PHONE_BUBBLE_ON = ['/', '/explore'];
+const isPhone = () => isNativeApp || window.innerWidth < 768;
 
 const SupportWidget = () => {
     const { user } = useAuth();
@@ -88,7 +94,24 @@ const SupportWidget = () => {
         return () => clearInterval(t);
     }, [open, view, active]);
 
-    useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, view]);
+    useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [messages, view]);
+
+    // Phone: the panel is full screen. Lock the page behind it so it cannot scroll or
+    // shift sideways, and put the page back exactly where it was when the chat closes
+    // (iOS left the app zoomed / shifted after typing in the chat).
+    useEffect(() => {
+        if (!open || window.innerWidth >= 640) return undefined; // eslint-disable-line
+        const y = window.scrollY;
+        const { body } = document;
+        const prev = { position: body.style.position, top: body.style.top, left: body.style.left, right: body.style.right, overflow: body.style.overflow };
+        Object.assign(body.style, { position: 'fixed', top: `-${y}px`, left: '0', right: '0', overflow: 'hidden' });
+        return () => {
+            Object.assign(body.style, prev);
+            if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+            window.scrollTo(0, y);
+            setTimeout(() => window.scrollTo(0, y), 300);
+        };
+    }, [open]);
 
     useEffect(() => {
         const h = (e) => {
@@ -147,26 +170,26 @@ const SupportWidget = () => {
         try { await api.post(`/support/threads/${active.id}/agent`); openThread(active.id); } catch (err) { toast.error(errorMessage(err)); }
     };
 
-    const onPhoneNav = pathname === '/' || pathname === '/explore' || pathname === '/dashboard';
+    const showBubble = !isPhone() || PHONE_BUBBLE_ON.includes(pathname);
     return (
         <>
-            <motion.button onClick={() => { setOpen(!open); if (!open) { setView(active && view === 'chat' ? 'chat' : 'home'); track('support_open'); } }}
+            {showBubble && <motion.button onClick={() => { setOpen(!open); if (!open) { setView(active && view === 'chat' ? 'chat' : 'home'); track('support_open'); } }}
                 whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} initial={{ scale: 0 }} animate={{ scale: 1 }}
-                className={`fixed z-[60] right-4 ${onPhoneNav ? 'bottom-20 md:bottom-6' : 'bottom-6'} md:right-6 h-14 rounded-full shadow-xl bg-stone-900 text-white flex items-center gap-2 pl-4 pr-5`}
+                className={`fixed z-40 right-3 md:right-6 bottom-[5.5rem] md:bottom-6 h-12 w-12 justify-center sm:w-auto sm:h-14 sm:justify-start sm:pl-4 sm:pr-5 rounded-full shadow-xl bg-stone-900 text-white flex items-center gap-2 ${open ? 'hidden sm:flex' : ''}`}
                 aria-label="Help and support" data-testid="support-button" style={{ marginBottom: 'env(safe-area-inset-bottom)' }}>
                 {open ? <X className="h-5 w-5" /> : <MessageCircle className="h-5 w-5" />}
                 <span className="text-sm font-semibold hidden sm:inline">{open ? 'Close' : 'Help'}</span>
                 {unread > 0 && !open && <span className="absolute -top-1 -right-1 h-5 min-w-5 px-1 rounded-full bg-primary text-[11px] font-bold flex items-center justify-center">{unread}</span>}
-            </motion.button>
+            </motion.button>}
 
             <AnimatePresence>
                 {open && (
                     <motion.div initial={{ opacity: 0, y: 30, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 30, scale: 0.97 }}
                         transition={{ type: 'spring', damping: 26, stiffness: 300 }}
-                        className="fixed z-[61] inset-x-0 bottom-0 top-14 sm:top-auto sm:inset-x-auto sm:right-6 sm:bottom-24 sm:w-[400px] sm:h-[620px] sm:max-h-[calc(100vh-120px)] bg-white sm:rounded-3xl rounded-t-3xl shadow-2xl border border-stone-200 flex flex-col overflow-hidden"
+                        className="fixed z-[80] inset-0 w-full max-w-full sm:inset-auto sm:right-6 sm:bottom-24 sm:w-[400px] sm:h-[620px] sm:max-h-[calc(100vh-120px)] bg-white sm:rounded-3xl shadow-2xl sm:border border-stone-200 flex flex-col overflow-hidden overscroll-contain"
                         data-testid="support-panel">
                         {/* Header */}
-                        <div className="bg-gradient-to-br from-stone-900 via-stone-800 to-orange-900 text-white px-5 pt-5 pb-4">
+                        <div className="shrink-0 bg-gradient-to-br from-stone-900 via-stone-800 to-orange-900 text-white px-4 sm:px-5 pb-4 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] sm:pt-5">
                             <div className="flex items-center gap-2">
                                 {view !== 'home' && <button onClick={() => { setView('home'); setActive(null); loadThreads(); }} className="p-1 -ml-1 rounded-full hover:bg-white/10" aria-label="Back"><ChevronLeft className="h-5 w-5" /></button>}
                                 <div className="flex-1 min-w-0">
@@ -184,7 +207,7 @@ const SupportWidget = () => {
                         </div>
 
                         {/* Body */}
-                        <div className="flex-1 overflow-y-auto bg-stone-50">
+                        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-stone-50">
                             {view === 'home' && (
                                 <div className="p-4 space-y-4">
                                     {user ? (
@@ -255,7 +278,7 @@ const SupportWidget = () => {
                                     {(draft.category === 'booking' || draft.category === 'payment' || draft.booking_id) && bookings.length > 0 && (
                                         <div>
                                             <p className="text-sm font-semibold text-stone-800 mb-2">Which booking?</p>
-                                            <select value={draft.booking_id} onChange={(e) => setDraft({ ...draft, booking_id: e.target.value })} className="w-full h-11 rounded-xl border border-stone-300 bg-white px-3 text-sm">
+                                            <select value={draft.booking_id} onChange={(e) => setDraft({ ...draft, booking_id: e.target.value })} className="w-full h-11 rounded-xl border border-stone-300 bg-white px-3 text-base sm:text-sm">
                                                 <option value="">Not about a specific booking</option>
                                                 {bookings.map((b) => <option key={b.id} value={b.id}>{b.property_name || 'Booking'} · {String(b.check_in).slice(0, 10)}{b.guest_name ? ` · ${b.guest_name}` : ''}</option>)}
                                             </select>
@@ -264,7 +287,7 @@ const SupportWidget = () => {
                                     <div>
                                         <p className="text-sm font-semibold text-stone-800 mb-2">Your message</p>
                                         <textarea rows={5} value={draft.message} onChange={(e) => setDraft({ ...draft, message: e.target.value })} maxLength={3000}
-                                            placeholder="Tell us what happened. Hindi or English, both are fine." className="w-full rounded-xl border border-stone-300 bg-white p-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40" data-testid="support-message" />
+                                            placeholder="Tell us what happened. Hindi or English, both are fine." className="w-full rounded-xl border border-stone-300 bg-white p-3 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary/40" data-testid="support-message" />
                                     </div>
                                     <button type="submit" disabled={busy} className="w-full h-12 rounded-xl bg-primary text-white font-semibold flex items-center justify-center gap-2" data-testid="support-send">
                                         {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <><Send className="h-4 w-4" />Start chat</>}
@@ -284,7 +307,7 @@ const SupportWidget = () => {
                                         return (
                                             <motion.div key={m.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={`flex ${mine ? 'justify-end' : 'justify-start'} gap-2`}>
                                                 {!mine && <span className={`h-7 w-7 shrink-0 rounded-full flex items-center justify-center ${m.sender === 'agent' ? 'bg-emerald-500' : 'bg-stone-800'}`}>{m.sender === 'agent' ? <UserRound className="h-4 w-4 text-white" /> : <Bot className="h-4 w-4 text-white" />}</span>}
-                                                <div className={`max-w-[78%] rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap ${mine ? 'bg-primary text-white rounded-br-md' : 'bg-white border border-stone-200 text-stone-800 rounded-bl-md'}`}>
+                                                <div className={`max-w-[78%] min-w-0 break-words rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap ${mine ? 'bg-primary text-white rounded-br-md' : 'bg-white border border-stone-200 text-stone-800 rounded-bl-md'}`}>
                                                     {!mine && <p className="text-[11px] font-semibold text-stone-500 mb-0.5">{m.sender_name}</p>}
                                                     {m.content}
                                                     <p className={`text-[10px] mt-1 flex items-center gap-1 ${mine ? 'text-white/70 justify-end' : 'text-stone-400'}`}>{time(m.created_at)}{mine && <CheckCheck className="h-3 w-3" />}</p>
@@ -303,10 +326,10 @@ const SupportWidget = () => {
                         </div>
 
                         {view === 'chat' && (
-                            <form onSubmit={send} className="p-3 border-t border-stone-200 bg-white flex items-end gap-2" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+                            <form onSubmit={send} className="shrink-0 p-3 border-t border-stone-200 bg-white flex items-end gap-2" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
                                 <textarea rows={1} value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message…" maxLength={3000}
                                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(e); } }}
-                                    className="flex-1 resize-none max-h-28 rounded-2xl border border-stone-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40" data-testid="support-input" />
+                                    className="flex-1 min-w-0 resize-none max-h-28 rounded-2xl border border-stone-300 px-3 py-2.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary/40" data-testid="support-input" />
                                 <button type="submit" className="h-10 w-10 rounded-full bg-primary text-white flex items-center justify-center shrink-0" aria-label="Send"><Send className="h-4 w-4" /></button>
                             </form>
                         )}

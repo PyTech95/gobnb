@@ -631,6 +631,9 @@ const PropertyDetails = () => {
                 propertyTitle={property.title}
                 image={images[0]}
                 instant={instant}
+                cancellationPolicy={property.cancellation_policy}
+                checkInTime={property.check_in_time}
+                checkOutTime={property.check_out_time}
                 onPaid={() => { track('booking_paid', { property_id: id, amount: payBooking?.total_price }); navigate('/dashboard'); }}
             />
 

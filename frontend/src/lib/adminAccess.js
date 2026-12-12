@@ -8,7 +8,7 @@ export const TAB_PERMISSION = {
     hosts: 'host_management',
     guests: 'guest_management',
     bookings: 'bookings',
-    payouts: 'payouts', refunds: 'payouts',
+    payouts: 'payouts', refunds: 'payouts', offers: 'payouts',
     support: 'support',
     verification: 'host_verification',
     chats: 'disputes', disputes: 'disputes', moderation: 'disputes',

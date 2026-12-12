@@ -1,4 +1,5 @@
 import { homeFor } from '../pages/AuthPage';
+import { useT } from '../lib/i18n';
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -62,6 +63,7 @@ export const MobileAppHeader = ({ title, showBack = false, rightAction, onBack }
 export const GuestBottomNav = () => {
     const location = useLocation();
     const { user } = useAuth();
+    const t = useT();
     // Guests and hosts (in travelling mode) share the same trips / saved / profile screens.
     const inTravel = !!user && ['guest', 'host'].includes(user.role);
     
@@ -91,7 +93,7 @@ export const GuestBottomNav = () => {
                             {tab.highlight ? (
                                 <span className="relative"><Icon className="h-6 w-6 text-emerald-600" /><span className="absolute -top-1.5 -right-4 text-[8px] font-bold bg-emerald-600 text-white rounded-full px-1">0%</span></span>
                             ) : <Icon className={`h-6 w-6 ${isActive ? 'stroke-[2.5px]' : ''}`} />}
-                            <span className={`text-[10px] font-medium ${tab.highlight ? 'text-emerald-700' : ''}`}>{tab.label}</span>
+                            <span className={`text-[10px] font-medium ${tab.highlight ? 'text-emerald-700' : ''}`}>{t(tab.label)}</span>
                         </Link>
                     );
                 })}            </div>

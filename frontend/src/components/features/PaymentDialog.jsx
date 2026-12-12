@@ -10,6 +10,8 @@ import { toast } from 'sonner';
 import { createOrder, completeDemoPayment, openRazorpay } from '../../lib/payments';
 import { errorMessage, formatINR } from '../../lib/api';
 import { CANCELLATION_TEXT, formatTime } from '../../lib/listing';
+import CheckoutOffers from '../perks/CheckoutOffers';
+import { Coins, TicketPercent } from 'lucide-react';
 
 const asDate = (d) => {
   if (!d) return null;
@@ -85,12 +87,30 @@ export default function PaymentDialog({
   const [err, setErr] = useState('');
   const [paid, setPaid] = useState(false);
   const [showFee, setShowFee] = useState(false);
+  const [extras, setExtras] = useState(null); // coupon / GoCoins applied at checkout
+  const lastTotal = React.useRef(null);
 
   useEffect(() => {
     if (!open || !booking?.id) return;
-    setOrder(null); setErr(''); setPaid(false); setShowFee(false);
+    setOrder(null); setErr(''); setPaid(false); setShowFee(false); setExtras(null); lastTotal.current = null;
     createOrder(booking.id).then(setOrder).catch((e) => setErr(errorMessage(e)));
   }, [open, booking?.id]);
+
+  // The amount to pay changed (coupon / coins): make a fresh payment order for the new amount.
+  const onOffers = (summary) => {
+    if (!summary) return;
+    setExtras(summary);
+    const prev = lastTotal.current ?? booking?.total_price;
+    lastTotal.current = summary.total_price;
+    if (summary.total_price !== prev) {
+      setOrder(null);
+      createOrder(booking.id).then(setOrder).catch((e) => setErr(errorMessage(e)));
+    }
+  };
+  const payTotal = extras?.total_price ?? booking?.total_price;
+  const couponOff = extras ? (extras.coupon_discount || 0) : (booking?.coupon_discount || 0);
+  const coinsOff = extras ? (extras.coins_used || 0) : (booking?.coins_used || 0);
+  const couponCode = extras ? extras.coupon_code : booking?.coupon_code;
 
   const pay = async () => {
     setBusy(true); setErr('');
@@ -166,7 +186,7 @@ export default function PaymentDialog({
                 <div className="mt-6 rounded-2xl border border-stone-200 p-4 text-left text-sm space-y-1">
                   <p className="font-semibold text-stone-900 truncate">{propertyTitle}</p>
                   <p className="text-stone-600">{dayLabel(checkIn)} → {dayLabel(checkOut)} · {guests} guest{guests > 1 ? 's' : ''}</p>
-                  <p className="text-stone-600">Paid {formatINR(booking?.total_price)}</p>
+                  <p className="text-stone-600">Paid {formatINR(payTotal)}</p>
                 </div>
               )}
             </div>
@@ -233,12 +253,31 @@ export default function PaymentDialog({
                       </button>
                       {showFee && <p className="mt-1.5 text-xs text-stone-500">Covers secure payments, 24×7 support and booking protection. Hosts pay 0% commission.</p>}
                     </div>
+                    {couponOff > 0 && (
+                      <div className="flex justify-between gap-3 text-emerald-700" data-testid="price-coupon">
+                        <span className="flex items-center gap-1.5"><TicketPercent className="h-4 w-4" />Coupon {couponCode}</span>
+                        <span>−{formatINR(couponOff)}</span>
+                      </div>
+                    )}
+                    {coinsOff > 0 && (
+                      <div className="flex justify-between gap-3 text-amber-700" data-testid="price-coins">
+                        <span className="flex items-center gap-1.5"><Coins className="h-4 w-4" />GoCoins</span>
+                        <span>−{formatINR(coinsOff)}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between gap-3 border-t border-stone-200 pt-3 text-base font-bold text-stone-900">
                       <span>Total <span className="font-normal text-xs text-stone-500">(INR, incl. all fees)</span></span>
-                      <span>{formatINR(booking.total_price)}</span>
+                      <span data-testid="checkout-total">{formatINR(payTotal)}</span>
                     </div>
-                    {discount > 0 && <p className="rounded-lg bg-emerald-50 text-emerald-800 text-xs font-semibold px-3 py-2">You save {formatINR(discount)} on this stay</p>}
+                    {discount + couponOff + coinsOff > 0 && <p className="rounded-lg bg-emerald-50 text-emerald-800 text-xs font-semibold px-3 py-2">🎉 You save {formatINR(discount + couponOff + coinsOff)} on this stay</p>}
                   </div>
+                </Section>
+              )}
+
+              {/* Offers & coupons + GoCoins */}
+              {booking?.id && (
+                <Section title="Offers & coupons">
+                  <CheckoutOffers bookingId={booking.id} onChange={onOffers} />
                 </Section>
               )}
 
@@ -303,7 +342,8 @@ export default function PaymentDialog({
                 {err && <p className="text-sm text-red-600 mb-2" role="alert">{err}</p>}
                 <div className="flex items-center gap-4">
                   <div className="min-w-0">
-                    <p className="text-lg font-bold text-stone-900 leading-tight">{formatINR(booking?.total_price)}</p>
+                    <p className="text-lg font-bold text-stone-900 leading-tight">{formatINR(payTotal)}</p>
+                    {couponOff + coinsOff > 0 && <p className="text-[11px] font-semibold text-emerald-700">Saved {formatINR(couponOff + coinsOff)} with offers</p>}
                     <p className="text-[11px] text-stone-500 flex items-center gap-1"><Lock className="h-3 w-3" />Secure checkout</p>
                   </div>
                   <Button className="flex-1 h-12 rounded-xl text-base font-semibold bg-gradient-to-r from-primary to-orange-500 shadow-md shadow-primary/30" disabled={!order || busy} onClick={pay} data-testid="pay-button">

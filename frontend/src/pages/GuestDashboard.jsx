@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { Crown } from 'lucide-react';
+import RewardsPanel from '../components/perks/RewardsPanel';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
@@ -291,6 +293,10 @@ const GuestDashboard = () => {
                                         <Heart className="h-4 w-4" />
                                         Saved
                                     </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => setView('rewards')} className="flex items-center gap-2">
+                                        <Crown className="h-4 w-4 text-amber-500" />
+                                        GoBnB Rewards
+                                    </DropdownMenuItem>
                                     <DropdownMenuItem onClick={switchToHosting} className="flex items-center gap-2 font-medium" data-testid="switch-to-hosting">
                                         <Home className="h-4 w-4" />
                                         {user?.role === 'host' ? 'Switch to hosting' : 'Become a host'}
@@ -318,7 +324,7 @@ const GuestDashboard = () => {
             {/* Main Content */}
             <main className="max-w-7xl mx-auto px-4 lg:px-8 py-6 md:py-8 pb-24 md:pb-8">
                 <div className="flex gap-2 mb-6 overflow-x-auto">
-                    {[['trips', 'Trips'], ['messages', 'Messages'], ['saved', 'Saved'], ['account', 'Account']].map(([k, label]) => (
+                    {[['trips', 'Trips'], ['messages', 'Messages'], ['saved', 'Saved'], ['rewards', 'Rewards'], ['account', 'Account']].map(([k, label]) => (
                         <button key={k} onClick={() => setView(k)}
                             className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap ${view === k ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-700'}`}>
                             {label}
@@ -363,6 +369,13 @@ const GuestDashboard = () => {
                                 {saved.map(p => <PropertyGridCard key={p.id} property={p} onUnsave={() => setSaved(saved.filter(x => x.id !== p.id))} />)}
                             </div>
                         )}
+                    </div>
+                )}
+                {view === 'rewards' && (
+                    <div data-testid="rewards-view">
+                        <h1 className="text-2xl md:text-3xl font-bold text-stone-900 mb-6">GoBnB Rewards</h1>
+                        <RewardsPanel />
+                        <Link to="/offers" className="mt-4 inline-block text-sm font-semibold underline">See all offers &amp; coupon codes</Link>
                     </div>
                 )}
                 {view === 'account' && (

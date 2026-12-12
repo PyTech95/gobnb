@@ -12,6 +12,9 @@ import usePropertySearch, { EMPTY_FILTERS } from '../../hooks/usePropertySearch'
 import ListingCard from '../../components/features/ListingCard';
 import FiltersDialog from '../../components/features/FiltersDialog';
 import NotificationBell from '../../components/features/NotificationBell';
+import { OffersStrip, RecentlyViewed } from '../../components/perks/HomePerks';
+import LanguageToggle from '../../components/perks/LanguageToggle';
+import { useT } from '../../lib/i18n';
 import { HomeHero, PopularDestinations, TrustStrip, HostCta, HostStrip } from '../../components/home/HomeSections';
 import { MobileSearchSheet, fmtRange } from '../../components/search/SmartSearch';
 import { ResultsHeader, NearbyHint } from '../../components/search/ResultsBits';
@@ -34,6 +37,7 @@ const CATEGORIES = [
 
 const MobileLanding = () => {
     const { user } = useAuth();
+    const t = useT();
     const { properties, loading, error, params, update, retry, activeFilterCount, correctedTo } = usePropertySearch();
     const { pathname } = useLocation();
     const [showSearch, setShowSearch] = useState(pathname === '/explore');
@@ -69,7 +73,7 @@ const MobileLanding = () => {
                     >
                         <Search className="h-5 w-5 text-stone-900 shrink-0" />
                         <div className="flex-1 min-w-0 text-left">
-                            <p className="text-sm font-medium text-stone-900">Where to?</p>
+                            <p className="text-sm font-medium text-stone-900">{t('Where to?')}</p>
                             <p className="text-xs text-stone-500 truncate">{summary}</p>
                         </div>
                     </button>
@@ -84,6 +88,7 @@ const MobileLanding = () => {
                             <span className="absolute -top-1 -right-1 h-5 min-w-5 px-1 rounded-full bg-primary text-white text-[10px] font-bold flex items-center justify-center">{activeFilterCount}</span>
                         )}
                     </button>
+                    <LanguageToggle compact className="!h-11 !px-2.5 shrink-0" />
                     {user && <NotificationBell />}
                 </div>
 
@@ -118,10 +123,12 @@ const MobileLanding = () => {
                     <>
                         <HostStrip />
                         <HomeHero firstName={user?.name?.split(' ')[0]} onOpenSearch={openSearch} />
+                        <RecentlyViewed />
+                        <OffersStrip />
                         <PopularDestinations onPick={(place) => { update({ location: place }); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
                         <TrustStrip />
-                        <h2 className="text-xl font-bold text-stone-900 mb-1">Stays guests love</h2>
-                        <p className="text-sm text-stone-500 mb-4">Top-rated homes, villas and resorts</p>
+                        <h2 className="text-xl font-bold text-stone-900 mb-1">{t('Stays guests love')}</h2>
+                        <p className="text-sm text-stone-500 mb-4">{t('Top-rated homes, villas and resorts')}</p>
                     </>
                 )}
                 {loading ? (

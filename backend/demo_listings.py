@@ -158,8 +158,50 @@ async def add_demo_listings(db) -> int:
     return added
 
 
+SAMPLE_GUESTS = ["Priya S.", "Rohan M.", "Ananya K.", "Vikram R.", "Sneha P.", "Arjun D.", "Meera N.", "Karan T.",
+                 "Isha B.", "Aditya V.", "Neha G.", "Rahul J."]
+SAMPLE_COMMENTS = [
+    (5, "Spotless rooms and a very helpful host. The location was perfect for exploring, everything was walking distance."),
+    (5, "Amazing view from the room and super comfortable beds. Breakfast was tasty. Would book again with family."),
+    (4, "Great value for money. Clean, quiet and peaceful. WiFi was good enough to work from here for two days."),
+    (5, "The host was very responsive and welcoming, gave us great local tips. Exactly like the photos."),
+    (4, "Comfortable and spacious stay in a great location. Check-in was smooth. Kids loved it."),
+    (5, "One of the best stays we have had in India. Clean, cozy and the sunset view was beautiful."),
+]
+
+
+async def add_demo_reviews(db) -> int:
+    """Sample reviews (marked is_demo, shown as 'Sample review') so the demo listings' review pages are not empty."""
+    added = 0
+    async for p in db.properties.find({"is_demo": True}, {"_id": 1, "host_id": 1}):
+        pid = str(p["_id"])
+        if await db.reviews.find_one({"property_id": pid, "is_demo": True}, {"_id": 1}):
+            continue
+        k = sum(ord(c) for c in pid)
+        for i in range(5):
+            rating, comment = SAMPLE_COMMENTS[(k + i) % len(SAMPLE_COMMENTS)]
+            await db.reviews.insert_one({
+                "id": f"demo-{pid}-{i}", "booking_id": None, "property_id": pid, "host_id": p.get("host_id"),
+                "guest_id": None, "guest_name": SAMPLE_GUESTS[(k + i * 5) % len(SAMPLE_GUESTS)], "guest_avatar": None,
+                "rating": rating, "cleanliness": 5 if rating == 5 else 4, "accuracy": 5, "location": 5 if i % 2 == 0 else 4,
+                "value": 4 if i % 3 == 0 else 5, "comment": comment, "host_reply": None, "is_demo": True,
+                "created_at": (datetime.now(timezone.utc) - timedelta(days=12 + 23 * i)).isoformat(),
+            })
+            added += 1
+    return added
+
+
+async def seed_demo_reviews_once(db):
+    if await db.settings.find_one({"_id": "demo_reviews"}):
+        return
+    added = await add_demo_reviews(db)
+    await db.settings.update_one({"_id": "demo_reviews"}, {"$set": {"seeded_at": datetime.now(timezone.utc), "added": added}},
+                                 upsert=True)
+
+
 async def remove_demo_listings(db) -> int:
     ids = [str(p["_id"]) async for p in db.properties.find({"is_demo": True}, {"_id": 1})]
+    await db.reviews.delete_many({"is_demo": True})
     r = await db.properties.delete_many({"is_demo": True})
     if ids:
         await db.wishlists.delete_many({"property_id": {"$in": ids}})
@@ -195,7 +237,9 @@ def build_router(get_current_user, db_getter):
     async def demo_add(current_user=Depends(get_current_user)):
         _admin(current_user)
         db = db_getter()
-        return {"added": await add_demo_listings(db), "count": await db.properties.count_documents({"is_demo": True})}
+        added = await add_demo_listings(db)
+        await add_demo_reviews(db)
+        return {"added": added, "count": await db.properties.count_documents({"is_demo": True})}
 
     @router.delete("/admin/demo-listings")
     async def demo_remove(current_user=Depends(get_current_user)):

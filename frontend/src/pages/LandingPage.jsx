@@ -14,11 +14,14 @@ import { CompactSearch } from '../components/search/SmartSearch';
 import { ResultsHeader, NearbyHint } from '../components/search/ResultsBits';
 import FiltersDialog from '../components/features/FiltersDialog';
 import NotificationBell from '../components/features/NotificationBell';
-import { SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal, TicketPercent } from 'lucide-react';
 import { LOGO_URL } from '../lib/brand';
 import ListingCard from '../components/features/ListingCard';
 import { HomeHero, PopularDestinations, TrustStrip, HostCta, HostButton, HostStrip } from '../components/home/HomeSections';
 import { openSupport } from '../components/SupportWidget';
+import { OffersStrip, RecentlyViewed } from '../components/perks/HomePerks';
+import LanguageToggle from '../components/perks/LanguageToggle';
+import { useT, setLang } from '../lib/i18n';
 import { openCookieSettings } from '../components/CookieConsent';
 
 
@@ -38,6 +41,7 @@ const CATEGORIES = [
 
 const LandingPage = () => {
     const { user } = useAuth();
+    const t = useT();
     const navigate = useNavigate();
     const { properties, loading, error, params, update, retry, activeFilterCount, correctedTo } = usePropertySearch();
     const selectedCategory = params.category;
@@ -72,6 +76,8 @@ const LandingPage = () => {
 
                         {/* Right Side */}
                         <div className="flex items-center gap-4">
+                            <Link to="/offers" className="hidden xl:inline-flex items-center gap-1.5 text-sm font-semibold hover:bg-stone-100 px-3 py-2 rounded-full" data-testid="header-offers"><TicketPercent className="h-4 w-4 text-primary" />{t('Offers')}</Link>
+                            <LanguageToggle compact className="hidden md:inline-flex" />
                             {!(user && ['host', 'super_admin'].includes(user.role)) && <HostButton className="hidden lg:inline-flex" />}
                             {user && user.role === 'host' && <Link to="/host/dashboard" className="hidden lg:block text-sm font-semibold hover:bg-stone-100 px-4 py-2 rounded-full">Switch to hosting</Link>}
                             {!user && <Link to="/login" className="hidden md:block text-sm font-semibold hover:bg-stone-100 px-4 py-2 rounded-full" data-testid="header-login">Log in</Link>}
@@ -130,9 +136,11 @@ const LandingPage = () => {
                         <HomeHero firstName={user?.name?.split(' ')[0]} onSearch={(f) => update(f)} />
                         <HostStrip />
                         <TrustStrip />
+                        <RecentlyViewed />
+                        <OffersStrip />
                         <PopularDestinations onPick={pickDestination} />
-                        <h2 className="text-xl md:text-2xl font-bold text-stone-900 mb-1">Stays guests love</h2>
-                        <p className="text-sm text-stone-500 mb-5">Top-rated homes, villas and resorts on GoBnB</p>
+                        <h2 className="text-xl md:text-2xl font-bold text-stone-900 mb-1">{t('Stays guests love')}</h2>
+                        <p className="text-sm text-stone-500 mb-5">{t('Top-rated homes, villas and resorts on GoBnB')}</p>
                     </>
                 )}
                 {!showHome && !loading && properties.length > 0 && (
@@ -218,9 +226,9 @@ const LandingPage = () => {
 
                         </div>
                         <div className="flex items-center gap-4">
-                            <button className="flex items-center gap-2 text-sm font-medium">
+                            <button type="button" onClick={() => setLang(t.lang === 'hi' ? 'en' : 'hi')} className="flex items-center gap-2 text-sm font-medium" data-testid="footer-lang">
                                 <Globe className="h-4 w-4" />
-                                English (IN)
+                                {t.lang === 'hi' ? 'हिंदी (IN) · Switch to English' : 'English (IN) · हिंदी में देखें'}
                             </button>
                             <span className="font-medium">₹ INR</span>
                         </div>

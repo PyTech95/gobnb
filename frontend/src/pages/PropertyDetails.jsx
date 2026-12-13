@@ -52,7 +52,7 @@ const amenityIcon = (name) => (AMENITY_ICONS.find(([re]) => re.test(name || ''))
 const today = () => new Date().toISOString().split('T')[0];
 
 /** Dates, guests, price breakdown and Reserve. Desktop: sticky card. Phone: bottom sheet. */
-function BookingPanel({ offer, property, nightsTotal = 0, discountPercent = 0, discountAmount = 0, checkIn, setCheckIn, checkOut, setCheckOut, unavailable, nightPrices = {}, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve, onMessageHost }) {
+function BookingPanel({ stayMode = 'night', setStayMode, offer, property, nightsTotal = 0, discountPercent = 0, discountAmount = 0, checkIn, setCheckIn, checkOut, setCheckOut, unavailable, nightPrices = {}, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve, onMessageHost }) {
     const maxGuests = property.max_guests || 4;
     const [open, setOpen] = useState(false);
     const nice = (v) => (v ? new Date(v + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Add date');
@@ -69,6 +69,37 @@ function BookingPanel({ offer, property, nightsTotal = 0, discountPercent = 0, d
                 ) : null}
             </div>
 
+            {property.day_use && property.day_use_price > 0 && setStayMode && (
+                <div className="grid grid-cols-2 gap-1 rounded-xl bg-stone-100 p-1 mb-4" data-testid="stay-mode">
+                    {[['night', '🌙 Overnight', formatINR(property.price_per_night) + '/night'], ['day', '☀️ Day use', formatINR(property.day_use_price) + ' · ' + (property.day_use_hours || '11:00-17:00').replace('-', '–')]].map(([k, l, sub]) => (
+                        <button key={k} type="button" onClick={() => setStayMode(k)} data-testid={`mode-${k}`}
+                            className={`rounded-lg py-2 text-sm font-semibold !min-h-0 ${stayMode === k ? 'bg-white shadow text-stone-900' : 'text-stone-500'}`}>
+                            {l}<span className="block text-[10px] font-normal text-stone-500">{sub}</span>
+                        </button>
+                    ))}
+                </div>
+            )}
+            {stayMode === 'day' ? (
+                <div className="mb-4 space-y-3" data-testid="day-use-panel">
+                    <label className="block border border-stone-300 rounded-2xl p-3">
+                        <span className="block text-[10px] font-bold uppercase tracking-wide text-stone-700 mb-1">Date</span>
+                        <input type="date" min={new Date().toISOString().slice(0, 10)} value={checkIn || ''} onChange={(e) => { setCheckIn(e.target.value); setCheckOut(e.target.value); }}
+                            className="w-full text-base bg-transparent focus:outline-none" data-testid="day-use-date" />
+                    </label>
+                    <p className="text-xs text-stone-500">Relax, work or freshen up between {(property.day_use_hours || '11:00-17:00').replace('-', ' and ')}. No overnight stay.</p>
+                    {checkIn && (
+                        <div className="space-y-2 text-sm text-stone-700 border-t border-stone-200 pt-3">
+                            <div className="flex justify-between"><span>Day use</span><span>{formatINR(property.day_use_price)}</span></div>
+                            <div className="flex justify-between"><span>GoBnB service fee ({feePercent}%)</span><span>{formatINR(Math.round(property.day_use_price * feePercent / 100))}</span></div>
+                            <div className="flex justify-between font-bold text-stone-900"><span>Total (INR)</span><span>{formatINR(property.day_use_price + Math.round(property.day_use_price * feePercent / 100))}</span></div>
+                        </div>
+                    )}
+                    <Button onClick={onReserve} disabled={reserving || !checkIn} data-testid="day-use-reserve"
+                        className="w-full h-12 text-base font-semibold rounded-xl bg-gradient-to-r from-primary to-orange-500 shadow-md shadow-primary/30">
+                        {reserving ? 'Checking…' : checkIn ? 'Book day use' : 'Pick a date'}
+                    </Button>
+                </div>
+            ) : (<>
             <div className="border border-stone-300 rounded-2xl mb-4 overflow-hidden">
                 <div className="grid grid-cols-2 border-b border-stone-300">
                     <button type="button" onClick={() => setOpen(!open)} className="p-3 border-r border-stone-300 text-left" data-testid="book-check-in">
@@ -130,6 +161,8 @@ function BookingPanel({ offer, property, nightsTotal = 0, discountPercent = 0, d
                     priceOf={(k) => { const d = new Date(`${k}T00:00:00`); const wk = property.weekend_price && (d.getDay() === 5 || d.getDay() === 6) ? property.weekend_price : null; return nightPrices[k] ?? wk ?? property.price_per_night; }}
                     onPick={(a, b) => { setCheckIn(a); setCheckOut(b); }} />
             )}
+            </>)}
+            {property.part_payment && <p className="mt-3 text-center text-xs font-medium text-emerald-700" data-testid="part-pay-hint">💳 Pay just 25% now, the rest at the property</p>}
             <ListingOfferHint offer={offer} />
         </div>
     );
@@ -185,6 +218,8 @@ const PropertyDetails = () => {
     const appConfig = useAppConfig();
     const [payBooking, setPayBooking] = useState(null);
     const [hostChat, setHostChat] = useState(false);
+    const [stayMode, setStayModeRaw] = useState('night');
+    const setStayMode = (m) => { setStayModeRaw(m); setCheckIn(''); setCheckOut(''); };
     const [reserving, setReserving] = useState(false);
     const [unavailable, setUnavailable] = useState(new Set());
     const [nightPrices, setNightPrices] = useState({});
@@ -224,8 +259,9 @@ const PropertyDetails = () => {
             navigate(`/login?redirect=/properties/${id}`);
             return;
         }
-        if (!checkIn || !checkOut) {
-            toast.error('Please select check-in and check-out dates');
+        const dayUse = stayMode === 'day';
+        if (!checkIn || (!dayUse && !checkOut)) {
+            toast.error(dayUse ? 'Please pick a date' : 'Please select check-in and check-out dates');
             return;
         }
         // Before the next booking, ask the guest to review their last stay (they can skip).
@@ -239,8 +275,9 @@ const PropertyDetails = () => {
             const { data } = await api.post('/bookings', {
                 property_id: id,
                 check_in: new Date(checkIn + 'T12:00:00').toISOString(),
-                check_out: new Date(checkOut + 'T12:00:00').toISOString(),
+                check_out: new Date((dayUse ? checkIn : checkOut) + 'T12:00:00').toISOString(),
                 guests,
+                booking_type: dayUse ? 'day_use' : 'night',
             });
             setBookSheet(false);
             setPayBooking(data);
@@ -378,7 +415,7 @@ const PropertyDetails = () => {
         setHostChat(true);
     };
     const offer = bestOfferFor(offers, nights > 0 ? subtotal : (property?.price_per_night || 0), nights || 1);
-    const panelProps = { offer, property, nightsTotal, discountPercent, discountAmount, checkIn, setCheckIn, checkOut, setCheckOut, unavailable, nightPrices, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve: handleReserve, onMessageHost: messageHost };
+    const panelProps = { stayMode, setStayMode, offer, property, nightsTotal, discountPercent, discountAmount, checkIn, setCheckIn, checkOut, setCheckOut, unavailable, nightPrices, guests, setGuests, nights, subtotal, serviceFee, total, feePercent, reserving, onReserve: handleReserve, onMessageHost: messageHost };
     const shownAmenities = showAllAmenities ? amenities : amenities.slice(0, 8);
 
     return (

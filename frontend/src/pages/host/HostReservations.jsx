@@ -190,6 +190,8 @@ const HostReservations = ({ onViewBooking, onMessageGuest, onCallGuest }) => {
                     {/* Price */}
                     <div className="text-right flex-shrink-0">
                         <p className="font-bold text-lg text-stone-900">₹{reservation.total_price?.toLocaleString('en-IN')}</p>
+                        {reservation.host_collects_at_property > 0 && <p className="text-xs font-semibold text-amber-700">Collect ₹{Math.round(reservation.host_collects_at_property).toLocaleString('en-IN')} at check-in</p>}
+                        {reservation.booking_type === 'day_use' && <p className="text-xs font-semibold text-sky-700">☀️ Day use</p>}
                     </div>
                 </div>
             </div>

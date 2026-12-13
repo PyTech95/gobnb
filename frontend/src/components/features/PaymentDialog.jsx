@@ -88,11 +88,12 @@ export default function PaymentDialog({
   const [paid, setPaid] = useState(false);
   const [showFee, setShowFee] = useState(false);
   const [extras, setExtras] = useState(null); // coupon / GoCoins applied at checkout
+  const [plan, setPlan] = useState('full'); // 'part' = pay 25% now, rest at the property
   const lastTotal = React.useRef(null);
 
   useEffect(() => {
     if (!open || !booking?.id) return;
-    setOrder(null); setErr(''); setPaid(false); setShowFee(false); setExtras(null); lastTotal.current = null;
+    setOrder(null); setErr(''); setPaid(false); setShowFee(false); setExtras(null); setPlan('full'); lastTotal.current = null;
     createOrder(booking.id).then(setOrder).catch((e) => setErr(errorMessage(e)));
   }, [open, booking?.id]);
 
@@ -104,9 +105,15 @@ export default function PaymentDialog({
     lastTotal.current = summary.total_price;
     if (summary.total_price !== prev) {
       setOrder(null);
-      createOrder(booking.id).then(setOrder).catch((e) => setErr(errorMessage(e)));
+      createOrder(booking.id, plan).then(setOrder).catch((e) => setErr(errorMessage(e)));
     }
   };
+  const choosePlan = (p) => {
+    if (p === plan) return;
+    setPlan(p); setOrder(null);
+    createOrder(booking.id, p).then(setOrder).catch((e) => { setErr(errorMessage(e)); setPlan('full'); });
+  };
+  const partInfo = order?.part_payment;
   const payTotal = extras?.total_price ?? booking?.total_price;
   const couponOff = extras ? (extras.coupon_discount || 0) : (booking?.coupon_discount || 0);
   const coinsOff = extras ? (extras.coins_used || 0) : (booking?.coins_used || 0);
@@ -281,6 +288,21 @@ export default function PaymentDialog({
                 </Section>
               )}
 
+              {/* Pay part now, rest at the property */}
+              {(partInfo?.allowed || plan === 'part') && (
+                <Section title="Choose how to pay">
+                  <div className="space-y-2" data-testid="pay-plan">
+                    {[['full', `Pay ${formatINR(payTotal)} now`, 'Nothing to pay at the property'],
+                      ['part', `Pay ${formatINR(partInfo?.advance)} now (${partInfo?.percent || 25}%)`, `Rest ${formatINR(partInfo?.balance)} at the property, in cash or UPI`]].map(([k, title, sub]) => (
+                      <label key={k} className={`flex items-start gap-3 rounded-xl border p-3 cursor-pointer ${plan === k ? 'border-stone-900 bg-stone-50' : 'border-stone-200'}`}>
+                        <input type="radio" name="plan" className="mt-1 accent-[#e07b39]" checked={plan === k} onChange={() => choosePlan(k)} data-testid={`plan-${k}`} />
+                        <span><span className="block text-sm font-semibold text-stone-900">{title}</span><span className="text-xs text-stone-500">{sub}</span></span>
+                      </label>
+                    ))}
+                  </div>
+                </Section>
+              )}
+
               {/* Cancellation */}
               <Section title="Cancellation policy" right={<span className="text-xs font-semibold text-stone-500">{policy.label}</span>}>
                 <div className="flex gap-3 text-sm">
@@ -342,7 +364,8 @@ export default function PaymentDialog({
                 {err && <p className="text-sm text-red-600 mb-2" role="alert">{err}</p>}
                 <div className="flex items-center gap-4">
                   <div className="min-w-0">
-                    <p className="text-lg font-bold text-stone-900 leading-tight">{formatINR(payTotal)}</p>
+                    <p className="text-lg font-bold text-stone-900 leading-tight" data-testid="pay-now-amount">{formatINR(plan === 'part' && order?.amount ? order.amount / 100 : payTotal)}</p>
+                    {plan === 'part' && partInfo?.balance > 0 && <p className="text-[11px] text-stone-600">+ {formatINR(partInfo.balance)} at the property</p>}
                     {couponOff + coinsOff > 0 && <p className="text-[11px] font-semibold text-emerald-700">Saved {formatINR(couponOff + coinsOff)} with offers</p>}
                     <p className="text-[11px] text-stone-500 flex items-center gap-1"><Lock className="h-3 w-3" />Secure checkout</p>
                   </div>

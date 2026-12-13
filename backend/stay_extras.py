@@ -190,11 +190,27 @@ async def tag_demo_listings_once():
     await db.settings.update_one({"_id": "demo_stay_tags"}, {"$set": {"at": datetime.now(timezone.utc), "count": n}}, upsert=True)
 
 
+async def tag_demo_payment_options_once():
+    """Sample listings: some offer pay-part-now and day use, so those options can be tried on a fresh site."""
+    if await db.settings.find_one({"_id": "demo_stay_tags_v2"}):
+        return
+    n = 0
+    async for p in db.properties.find({"is_demo": True}).sort("created_at", 1):
+        upd = {"part_payment": n % 2 == 1}
+        if n % 3 != 2:
+            upd.update(day_use=True, day_use_hours="11:00-17:00",
+                       day_use_price=float(round(float(p.get("price_per_night") or 2000) * 0.55 / 50) * 50))
+        await db.properties.update_one({"_id": p["_id"]}, {"$set": upd})
+        n += 1
+    await db.settings.update_one({"_id": "demo_stay_tags_v2"}, {"$set": {"at": datetime.now(timezone.utc), "count": n}}, upsert=True)
+
+
 async def start_extra_jobs():
-    try:
-        await tag_demo_listings_once()
-    except Exception as e:
-        log.warning(f"demo stay tags: {e}")
+    for job in (tag_demo_listings_once, tag_demo_payment_options_once):
+        try:
+            await job()
+        except Exception as e:
+            log.warning(f"{job.__name__}: {e}")
     asyncio.create_task(_price_alert_loop())
 
 

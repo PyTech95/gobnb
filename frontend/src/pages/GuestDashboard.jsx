@@ -214,7 +214,13 @@ const GuestDashboard = () => {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 mt-4 pt-3 border-t border-stone-100">
-                        <span className="font-bold text-lg">{formatINR(booking.total_price)}</span>
+                        <span>
+                            <span className="font-bold text-lg">{formatINR(booking.total_price)}</span>
+                            {booking.payment_plan === 'part' && booking.payment_status === 'paid' && booking.balance_due > 0 && (
+                                <span className="block text-xs font-semibold text-amber-700" data-testid="balance-due">{formatINR(booking.balance_due)} to pay at the property</span>
+                            )}
+                            {booking.booking_type === 'day_use' && <span className="block text-xs font-semibold text-sky-700">☀️ Day use · {(booking.day_use_hours || '11:00-17:00').replace('-', ' – ')}</span>}
+                        </span>
                         <div className="flex flex-wrap gap-2">
                             {booking.status === 'pending' && booking.payment_status === 'unpaid' && (
                                 <Button size="sm" className="rounded-full" onClick={() => setPayBooking(booking)} data-testid="pay-now">Pay now</Button>

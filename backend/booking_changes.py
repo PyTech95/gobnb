@@ -92,7 +92,7 @@ async def quote_change(booking_id: str, check_in: datetime, check_out: datetime,
     b = await _own_open(booking_id, current_user)
     q = await _quote(b, check_in, check_out)
     paid = b.get("payment_status") == "paid"
-    allowed = not paid or q["difference"] <= 1
+    allowed = not paid or (q["difference"] <= 1 and b.get("payment_plan") != "part" and b.get("booking_type") != "day_use")
     return {**_public(q), "paid": paid, "needs_host": paid, "allowed": allowed,
             "message": None if allowed else f"These dates cost ₹{int(q['difference']):,} more. Cancel and book again, or ask the host in chat."}
 
@@ -104,6 +104,8 @@ async def change_dates(booking_id: str, data: DatesIn, current_user: User = Depe
     if b.get("payment_status") != "paid":
         await _apply(b, q)
         return {"applied": True, **_public(q)}
+    if b.get("payment_plan") == "part" or b.get("booking_type") == "day_use":
+        raise HTTPException(status_code=400, detail="Please message your host to change this booking.")
     if q["difference"] > 1:
         raise HTTPException(status_code=400, detail=f"These dates cost ₹{int(q['difference']):,} more. Cancel and book again, or ask the host in chat.")
     req = {**_public(q), "status": "pending", "requested_at": datetime.now(timezone.utc).isoformat()}
@@ -141,7 +143,9 @@ async def respond_change(booking_id: str, data: RespondIn, current_user: User = 
     refund = None
     if q["difference"] < -1:
         refund = await refund_booking(b, -q["difference"], "Cheaper dates after a date change", str(current_user.id))
-    await _apply(b, q, {"date_change.status": "approved", "date_change.approved_at": datetime.now(timezone.utc).isoformat()})
+    # A refund marks the booking "partially_refunded"; it is still a paid, active stay.
+    await _apply(b, q, {"date_change.status": "approved", "date_change.approved_at": datetime.now(timezone.utc).isoformat(),
+                        "payment_status": "paid"})
     await notify(b.get("guest_id"), "date_change", "New dates confirmed ✅",
                  f"Your stay is now {q['check_in'].strftime('%d %b')} – {q['check_out'].strftime('%d %b')}"
                  + (f". ₹{int(-q['difference']):,} is being refunded." if refund else "."), "/dashboard", email=True)

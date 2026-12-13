@@ -34,7 +34,9 @@ export default function ListingCard({ property, checkIn, checkOut, onUnsave, siz
     const fav = isGuestFavourite(property);
     const instant = isInstantBook(property);
     const tags = [property.couple_friendly && 'Couple friendly', property.local_id_accepted && 'Local ID OK',
-        (!property.cancellation_policy || property.cancellation_policy === 'flexible') && 'Free cancellation'].filter(Boolean);
+        (!property.cancellation_policy || property.cancellation_policy === 'flexible') && 'Free cancellation',
+        property.day_use && property.day_use_price && `Day use ₹${Number(property.day_use_price).toLocaleString('en-IN')}`,
+        property.part_payment && 'Pay at property'].filter(Boolean);
     const rating = property.rating_avg ? Number(property.rating_avg).toFixed(2).replace(/0$/, '') : null;
 
     const go = (e, dir) => {

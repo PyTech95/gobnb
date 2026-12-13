@@ -28,6 +28,7 @@ import { fetchPendingReviews } from '../components/ReviewPrompt';
 import { track } from '../lib/analytics';
 import ReviewsSection from '../components/features/ReviewsSection';
 import ReportDialog from '../components/safety/ReportDialog';
+import SimilarStays from '../components/features/SimilarStays';
 import { LOGO_URL } from '../lib/brand';
 import DestinationGuide from '../components/perks/DestinationGuide';
 import FlexibleDates from '../components/perks/FlexibleDates';
@@ -648,6 +649,7 @@ const PropertyDetails = () => {
                         </p>
                     </div>
                 </div>
+                <SimilarStays propertyId={id} checkIn={stayMode === 'day' ? '' : checkIn} checkOut={stayMode === 'day' ? '' : checkOut} guests={guests} />
             </main>
 
             <footer className="hidden md:block bg-stone-100 border-t border-stone-200 mt-16">

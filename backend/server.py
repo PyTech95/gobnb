@@ -2219,6 +2219,8 @@ from trip_assistant import router as trip_assistant_router  # noqa: E402
 app.include_router(trip_assistant_router)
 from push import router as push_router  # noqa: E402
 app.include_router(push_router)
+from trip_extras import router as trip_extras_router, start_trip_jobs  # noqa: E402
+app.include_router(trip_extras_router)
 from ai_pricing import router as ai_pricing_router  # noqa: E402
 app.include_router(ai_pricing_router)
 
@@ -2264,6 +2266,7 @@ async def start_background_jobs():
     except Exception as e:
         logger.warning(f"demo listings: {e}")
     await start_extra_jobs()  # after the sample listings exist (they get stay tags once)
+    start_trip_jobs()
     try:
         from demo_listings import seed_demo_reviews_once
         await seed_demo_reviews_once(db)

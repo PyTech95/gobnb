@@ -197,3 +197,9 @@
 .animate-fade-in {
   animation: fadeIn 0.2s ease-out;
 }
+
+/* Horizontal chip rows without a visible scrollbar (chat quick replies, inbox filters) */
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+/* While a guest/host chat is on screen the Help bubble would cover the send button */
+body.gobnb-chat-open [data-testid="support-button"] { display: none !important; }

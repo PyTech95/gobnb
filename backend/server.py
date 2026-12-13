@@ -284,7 +284,9 @@ class Booking(BaseModel):
 # Chat/Messaging Models
 class MessageCreate(BaseModel):
     conversation_id: str
-    content: str
+    content: str = ""
+    attachments: Optional[List[str]] = None  # photo URLs from POST /api/uploads
+    reply_to: Optional[str] = None  # id of the message being answered
 
 class Message(BaseModel):
     id: Optional[str] = None
@@ -1024,14 +1026,27 @@ async def send_message(data: MessageCreate, current_user: User = Depends(get_cur
     if current_user.role != 'super_admin' and await blocked_between(user_id, str(other_id)):
         raise HTTPException(status_code=403, detail="You can't message this person because one of you has blocked the other.")
     
+    content = (data.content or "").strip()[:4000]
+    attachments = [u for u in (data.attachments or []) if isinstance(u, str) and "/api/uploads/" in u and len(u) < 500][:6]
+    if not content and not attachments:
+        raise HTTPException(status_code=400, detail="Message is empty")
+    reply_to = None
+    if data.reply_to:
+        ref = await db.messages.find_one({"id": data.reply_to, "conversation_id": conv.get('id') or str(conv['_id'])})
+        if ref:
+            reply_to = {"id": ref["id"], "sender_name": ref.get("sender_name"),
+                        "content": (ref.get("content") or ("📷 Photo" if ref.get("attachments") else ""))[:160]}
+    preview = content or ("📷 Photo" if len(attachments) == 1 else f"📷 {len(attachments)} photos")
     # Create message
     message = {
         "id": str(uuid.uuid4()),
         "conversation_id": conv.get('id') or str(conv['_id']),
         "sender_id": user_id,
         "sender_name": current_user.name,
-        "sender_role": current_user.role,
-        "content": data.content,
+        "sender_role": "host" if user_id == conv.get('host_id') else ("guest" if user_id == conv.get('guest_id') else current_user.role),
+        "content": content,
+        "attachments": attachments,
+        "reply_to": reply_to,
         "is_read": False,
         "created_at": datetime.now(timezone.utc).isoformat()
     }
@@ -1050,7 +1065,7 @@ async def send_message(data: MessageCreate, current_user: User = Depends(get_cur
     send_mail_now = not recent or _to_utc(recent.get("at")) < datetime.now(timezone.utc) - timedelta(minutes=30)
     if send_mail_now:
         await db.settings.update_one({"_id": mail_key}, {"$set": {"at": datetime.now(timezone.utc)}}, upsert=True)
-    await notify(recipient, "message", f"New message from {current_user.name}", data.content[:140],
+    await notify(recipient, "message", f"New message from {current_user.name}", preview[:140],
                  "/host/dashboard?tab=messages" if recipient == conv.get('host_id') else "/dashboard?view=messages", email=send_mail_now)
     
     # Update conversation's last message
@@ -1058,7 +1073,7 @@ async def send_message(data: MessageCreate, current_user: User = Depends(get_cur
         {"$or": [{"id": conversation_id}, {"_id": oid(conversation_id) if len(conversation_id) == 24 else None}]},
         {
             "$set": {
-                "last_message": data.content[:100],  # Truncate for preview
+                "last_message": preview[:100],  # Truncate for preview
                 "last_message_time": datetime.now(timezone.utc).isoformat()
             }
         }
@@ -2158,6 +2173,8 @@ from explore import router as explore_router  # noqa: E402
 app.include_router(explore_router)
 from geo import router as geo_router  # noqa: E402
 app.include_router(geo_router)
+from messaging import router as messaging_router  # noqa: E402
+app.include_router(messaging_router)
 from ai_pricing import router as ai_pricing_router  # noqa: E402
 app.include_router(ai_pricing_router)
 

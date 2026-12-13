@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { User, LogOut, LayoutDashboard } from 'lucide-react';
+import MessagesNavLink from './chat/MessagesNavLink';
 import { LOGO_URL } from '../lib/brand';
 
 const Navbar = () => {
@@ -45,6 +46,7 @@ const Navbar = () => {
                                     <Link to="/super-admin" className="text-sm font-medium text-stone-600 hover:text-primary transition-colors hidden sm:block">{user.role === 'admin' ? 'Admin' : 'Super Admin'}</Link>
                                 )}
 
+                                <MessagesNavLink />
                                 <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
                                         <Button variant="ghost" className="flex items-center gap-2">

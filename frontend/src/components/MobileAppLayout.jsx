@@ -5,8 +5,9 @@ import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { 
     Home, Search, Heart, User, Grid3X3, Building2,
-    ChevronLeft, Bell, Settings, LogOut, Menu, X
+    ChevronLeft, Bell, Settings, LogOut, Menu, X, MessageCircle
 } from 'lucide-react';
+import useUnreadMessages from '../hooks/useUnreadMessages';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 
 // Hook to detect mobile
@@ -67,9 +68,12 @@ export const GuestBottomNav = () => {
     // Guests and hosts (in travelling mode) share the same trips / saved / profile screens.
     const inTravel = !!user && ['guest', 'host'].includes(user.role);
     
+    const unread = useUnreadMessages(inTravel);
     const tabs = [
         { id: 'home', path: '/', icon: Home, label: 'Home' },
-        { id: 'search', path: '/explore', icon: Search, label: 'Explore' },
+        // Signed in: Messages replaces Explore (search is on Home), so the host is always one tap away.
+        inTravel ? { id: 'messages', path: '/dashboard?view=messages', icon: MessageCircle, label: 'Messages', badge: unread }
+            : { id: 'search', path: '/explore', icon: Search, label: 'Explore' },
         ...(user?.role === 'host' ? [{ id: 'hosting', path: '/host/dashboard', icon: Building2, label: 'Hosting' }]
             : user?.role === 'super_admin' ? [] : [{ id: 'host', path: user ? '/host-your-home' : '/login?role=host&mode=register', icon: Building2, label: 'Host', highlight: true }]),
         { id: 'saved', path: inTravel ? '/dashboard?view=saved' : '/login?redirect=%2Fdashboard%3Fview%3Dsaved', icon: Heart, label: 'Saved' },
@@ -92,7 +96,12 @@ export const GuestBottomNav = () => {
                         >
                             {tab.highlight ? (
                                 <span className="relative"><Icon className="h-6 w-6 text-emerald-600" /><span className="absolute -top-1.5 -right-4 text-[8px] font-bold bg-emerald-600 text-white rounded-full px-1">0%</span></span>
-                            ) : <Icon className={`h-6 w-6 ${isActive ? 'stroke-[2.5px]' : ''}`} />}
+                            ) : (
+                                <span className="relative">
+                                    <Icon className={`h-6 w-6 ${isActive ? 'stroke-[2.5px]' : ''}`} />
+                                    {tab.badge > 0 && <span className="absolute -top-1.5 -right-2.5 h-4 min-w-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center" data-testid="nav-unread">{tab.badge > 9 ? '9+' : tab.badge}</span>}
+                                </span>
+                            )}
                             <span className={`text-[10px] font-medium ${tab.highlight ? 'text-emerald-700' : ''}`}>{t(tab.label)}</span>
                         </Link>
                     );

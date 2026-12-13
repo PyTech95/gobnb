@@ -16,6 +16,8 @@ import { API, PUBLIC_WEB_URL } from '../lib/config';
 import { placeOf } from '../lib/place';
 import StayCalendar from '../components/StayCalendar';
 import HostChatDialog from '../components/features/HostChatDialog';
+import HostContactCard from '../components/chat/HostContactCard';
+import MessagesNavLink from '../components/chat/MessagesNavLink';
 import { api, errorMessage, formatINR } from '../lib/api';
 import useAppConfig from '../hooks/useAppConfig';
 import useWishlist from '../hooks/useWishlist';
@@ -311,7 +313,6 @@ const PropertyDetails = () => {
     const images = property.images?.length > 0 ? property.images : [FALLBACK];
     const amenities = property.amenities?.length > 0 ? property.amenities : [];
     const host = property.host || { name: 'your host' };
-    const hostInitial = (host.name || 'H').trim().charAt(0).toUpperCase();
     const policy = CANCELLATION_TEXT[property.cancellation_policy] || CANCELLATION_TEXT.flexible;
     const fav = isGuestFavourite(property);
     const instant = isInstantBook(property);
@@ -387,6 +388,7 @@ const PropertyDetails = () => {
                             <img src={LOGO_URL} alt="GoBnB" className="h-14" />
                         </Link>
                         <div className="flex items-center gap-4">
+                            <MessagesNavLink />
                             <Link to={user ? '/host/dashboard' : '/login?role=host'}
                                 className="text-sm font-medium hover:bg-stone-100 px-4 py-2 rounded-full transition-colors">
                                 GoBnB your home
@@ -484,23 +486,7 @@ const PropertyDetails = () => {
                             </div>
                         )}
 
-                        <div className="flex items-center gap-4 py-6 border-b border-stone-200" data-testid="host-card">
-                            {host.avatar_url ? (
-                                <img src={host.avatar_url} alt={host.name} className="h-12 w-12 rounded-full object-cover bg-stone-200"
-                                    onError={(e) => { e.target.style.display = 'none'; }} />
-                            ) : (
-                                <div className="h-12 w-12 rounded-full bg-gradient-to-br from-primary to-orange-400 text-white flex items-center justify-center text-lg font-bold">{hostInitial}</div>
-                            )}
-                            <div>
-                                <p className="font-semibold">Hosted by {host.name}</p>
-                                <p className="text-sm text-stone-500">
-                                    {[host.joined_year && `Hosting since ${host.joined_year}`, host.listings > 1 && `${host.listings} stays on GoBnB`].filter(Boolean).join(' · ') || 'Verified GoBnB host'}
-                                </p>
-                            </div>
-                            <Button size="sm" className="ml-auto rounded-full" data-testid="message-host" onClick={messageHost}>
-                                <MessageCircle className="h-4 w-4 mr-1.5" />Message host
-                            </Button>
-                        </div>
+                        <HostContactCard propertyId={property.id || id} fallbackHost={host} onMessage={messageHost} />
 
                         {/* Highlights */}
                         <div className="space-y-6 py-8 border-b border-stone-200">
@@ -641,6 +627,10 @@ const PropertyDetails = () => {
                     <p className="text-xs text-stone-600 underline">
                         {nights > 0 ? `${formatINR(total)} total · ${nights} night${nights > 1 ? 's' : ''}` : 'Add dates for the total'}
                     </p>
+                </button>
+                <button type="button" onClick={messageHost} aria-label="Chat with host" data-testid="mobile-chat-host"
+                    className="ml-auto mr-2 h-12 w-12 rounded-xl border border-orange-200 bg-orange-50 text-orange-600 flex flex-col items-center justify-center !min-h-0">
+                    <MessageCircle className="h-5 w-5" /><span className="text-[9px] font-semibold leading-none mt-0.5">Chat</span>
                 </button>
                 <Button data-testid="mobile-reserve"
                     className="h-12 px-7 rounded-xl font-semibold bg-gradient-to-r from-primary to-orange-500 shadow-md shadow-primary/30"

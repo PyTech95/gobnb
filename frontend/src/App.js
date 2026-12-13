@@ -28,6 +28,7 @@ import AppWelcome from './pages/mobile/AppWelcome';
 import CookieConsent, { RouteTracker } from './components/CookieConsent';
 import SupportWidget from './components/SupportWidget';
 import ReviewPrompt from './components/ReviewPrompt';
+import AppLaunch from './components/app/AppLaunch';
 import { GOOGLE_CLIENT_ID, GOOGLE_ENABLED } from './lib/config';
 import { isNativeApp } from './lib/native';
 import CityPage from './pages/growth/CityPage';
@@ -264,6 +265,7 @@ function App() {
         <SupportWidget />
         <ReviewPrompt />
         <CookieConsent />
+        <AppLaunch />
         <Toaster position="top-center" richColors closeButton mobileOffset={{ top: "calc(env(safe-area-inset-top, 0px) + 12px)" }} />
       </BrowserRouter>
     </AuthProvider>

@@ -10,6 +10,9 @@ import {
 import { Button } from '@/components/ui/button';
 import usePropertySearch, { EMPTY_FILTERS } from '../../hooks/usePropertySearch';
 import ListingCard from '../../components/features/ListingCard';
+import SearchMap from '../../components/map/SearchMap';
+import QuickFilterChips from '../../components/search/QuickFilterChips';
+import { Map as MapIcon } from 'lucide-react';
 import FiltersDialog from '../../components/features/FiltersDialog';
 import NotificationBell from '../../components/features/NotificationBell';
 import { OffersStrip, RecentlyViewed } from '../../components/perks/HomePerks';
@@ -42,6 +45,7 @@ const MobileLanding = () => {
     const { pathname } = useLocation();
     const [showSearch, setShowSearch] = useState(pathname === '/explore');
     const [showFilters, setShowFilters] = useState(false);
+    const [showMap, setShowMap] = useState(false);
     const selectedCategory = params.category;
 
     const handleCategoryChange = (categoryId) => update({ category: categoryId });
@@ -131,6 +135,7 @@ const MobileLanding = () => {
                         <p className="text-sm text-stone-500 mb-4">{t('Top-rated homes, villas and resorts')}</p>
                     </>
                 )}
+                <QuickFilterChips filters={params.filters} onChange={(f) => update({ filters: f })} className="-mx-4 px-4 mb-4" />
                 {loading ? (
                     <div className="space-y-6">
                         {[1, 2, 3].map(i => (
@@ -165,6 +170,21 @@ const MobileLanding = () => {
                         {properties.map(property => (
                             <ListingCard key={property.id} property={property} size="lg" checkIn={params.check_in} checkOut={params.check_out} />
                         ))}
+                    </div>
+                )}
+                {!loading && properties.length > 0 && (
+                    <button type="button" onClick={() => setShowMap(true)} data-testid="toggle-map"
+                        className="fixed z-40 bottom-[5.5rem] left-1/2 -translate-x-1/2 inline-flex items-center gap-2 rounded-full bg-stone-900 text-white px-5 py-3 text-sm font-semibold shadow-xl">
+                        <MapIcon className="h-4 w-4" />Map
+                    </button>
+                )}
+                {showMap && (
+                    <div className="fixed inset-0 z-[60] bg-white flex flex-col pt-[env(safe-area-inset-top,0px)]" data-testid="map-overlay">
+                        <div className="flex items-center gap-3 px-4 py-3 border-b border-stone-100">
+                            <button type="button" onClick={() => setShowMap(false)} className="rounded-full border border-stone-300 px-4 py-1.5 text-sm font-semibold !min-h-0" data-testid="close-map">Show list</button>
+                            <p className="text-sm text-stone-600 truncate">{properties.length} stays{params.location ? ` in ${params.location}` : ''}</p>
+                        </div>
+                        <SearchMap properties={properties} checkIn={params.check_in} checkOut={params.check_out} className="flex-1" />
                     </div>
                 )}
                 {showHome && !loading && <HostCta />}

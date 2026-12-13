@@ -337,8 +337,10 @@ async def host_contact(property_id: str):
     stats = await host_reply_stats(p.get("host_id"))
     listings = await db.properties.count_documents({"host_id": str(p.get("host_id")), "is_approved": True})
     joined = _to_utc(host.get("created_at")) if host.get("created_at") else None
+    from stay_extras import star_host
     return {
         "host_id": str(p.get("host_id")),
+        "star_host": await star_host(p.get("host_id")),
         "name": host.get("name") or "Your host",
         "avatar": host.get("avatar_url"),
         "joined_year": joined.year if joined else None,

@@ -126,7 +126,9 @@ async def member_status(user_id: str) -> dict:
                                         "coins_used": {"$gt": 0}, "status": {"$in": ["pending", "confirmed"]}},
                                        {"coins_used": 1}).to_list(200)
     held = sum(int(b.get("coins_used") or 0) for b in held_docs)
-    balance = max(0, welcome + earned - spent - held) if s["enabled"] else 0
+    from stay_extras import referral_coins
+    referral = (await referral_coins(user_id))["total"] if s["enabled"] else 0
+    balance = max(0, welcome + earned + referral - spent - held) if s["enabled"] else 0
     return {
         "enabled": s["enabled"],
         "tier": {k: tier[k] for k in ("key", "name", "earn_percent", "color", "perks")},
@@ -134,7 +136,7 @@ async def member_status(user_id: str) -> dict:
                        "min_stays": nxt["min_stays"]} if nxt else None),
         "completed_stays": stays,
         "upcoming_stays": len(live) - stays,
-        "coins": {"balance": balance, "welcome": welcome, "earned": earned, "spent": spent, "held": held,
+        "coins": {"balance": balance, "welcome": welcome, "earned": earned, "referral": referral, "spent": spent, "held": held,
                   "pending": math.floor(sum(float(b.get("subtotal") or 0) for b in live if b not in completed)
                                         * tier["earn_percent"] / 100)},
         "tiers": TIERS,

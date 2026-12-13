@@ -17,7 +17,16 @@ export const CATEGORY_QUERY = {
   trending: { sort: 'rating' },
 };
 
-export const EMPTY_FILTERS = { min_price: '', max_price: '', bedrooms: '', amenities: [], sort: '', instant_book: false };
+// On/off stay filters (MakeMyTrip / OYO style): key in filters + URL -> /api/search parameter
+export const TOGGLE_FILTERS = [
+  { key: 'couple_friendly', param: 'couple_friendly', label: 'Couple friendly', emoji: '💑', hint: 'Unmarried couples welcome' },
+  { key: 'local_id', param: 'local_id', label: 'Local ID accepted', emoji: '🪪', hint: 'Guests from the same city can book' },
+  { key: 'free_cancellation', param: 'free_cancellation', label: 'Free cancellation', emoji: '↩️', hint: 'Flexible policy: full refund up to 24 h before check-in' },
+  { key: 'pets', param: 'pets', label: 'Pet friendly', emoji: '🐾', hint: 'Bring your pet along' },
+  { key: 'star_host', param: 'star_host', label: 'Star Hosts', emoji: '⭐', hint: 'Top-rated hosts who reply fast' },
+];
+export const EMPTY_FILTERS = { min_price: '', max_price: '', bedrooms: '', amenities: [], sort: '', instant_book: false,
+  couple_friendly: false, local_id: false, free_cancellation: false, pets: false, star_host: false };
 
 // Search lives in the address bar (?location=Goa&check_in=...), so it can be shared, bookmarked
 // and opened from any page (e.g. the search box in the top bar of a listing page).
@@ -32,6 +41,7 @@ function fromUrl() {
   ['min_price', 'max_price', 'bedrooms', 'sort'].forEach((k) => { if (u.get(k)) f[k] = u.get(k); });
   if (u.get('amenities')) f.amenities = u.get('amenities').split(',');
   if (u.get('instant_book') === '1') f.instant_book = true;
+  TOGGLE_FILTERS.forEach(({ key }) => { if (u.get(key) === '1') f[key] = true; });
   base.filters = f;
   return base;
 }
@@ -44,6 +54,7 @@ function toUrl(p) {
   ['min_price', 'max_price', 'bedrooms', 'sort'].forEach((k) => { if (f[k]) u.set(k, f[k]); });
   if (f.amenities?.length) u.set('amenities', f.amenities.join(','));
   if (f.instant_book) u.set('instant_book', '1');
+  TOGGLE_FILTERS.forEach(({ key }) => { if (f[key]) u.set(key, '1'); });
   const qs = u.toString();
   const next = window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash;
   if (next !== window.location.pathname + window.location.search + window.location.hash) window.history.replaceState(window.history.state, '', next);
@@ -72,6 +83,7 @@ export default function usePropertySearch({ syncUrl = true } = {}) {
     if (f.amenities?.length) q.amenities = f.amenities.join(',');
     if (f.sort) q.sort = f.sort;
     if (f.instant_book) q.instant_book = true;
+    TOGGLE_FILTERS.forEach(({ key, param }) => { if (f[key]) q[param] = true; });
     try {
       const res = await api.get('/search', { params: q });
       const data = res.data;
@@ -99,7 +111,8 @@ export default function usePropertySearch({ syncUrl = true } = {}) {
   const update = useCallback((patch) => setParams((p) => ({ ...p, ...patch })), []);
   const activeFilterCount = (() => {
     const f = params.filters || {};
-    return (f.min_price ? 1 : 0) + (f.max_price ? 1 : 0) + (f.bedrooms ? 1 : 0) + (f.amenities?.length || 0) + (f.sort ? 1 : 0) + (f.instant_book ? 1 : 0);
+    return (f.min_price ? 1 : 0) + (f.max_price ? 1 : 0) + (f.bedrooms ? 1 : 0) + (f.amenities?.length || 0) + (f.sort ? 1 : 0) + (f.instant_book ? 1 : 0)
+      + TOGGLE_FILTERS.filter(({ key }) => f[key]).length;
   })();
 
   return { properties, loading, error, params, update, retry: () => run(params), activeFilterCount, correctedTo };

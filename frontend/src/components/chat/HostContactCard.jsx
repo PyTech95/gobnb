@@ -29,7 +29,9 @@ export default function HostContactCard({ propertyId, fallbackHost = {}, onMessa
                     <ChatAvatar name={name} src={avatar} online={h?.online} size="h-16 w-16" />
                     <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold uppercase tracking-wide text-orange-600">Meet your host</p>
-                        <p className="text-lg font-bold text-stone-900 truncate">{name}</p>
+                        <p className="text-lg font-bold text-stone-900 truncate flex items-center gap-2">{name}
+                            {h?.star_host && <span className="shrink-0 rounded-full bg-gradient-to-r from-amber-300 to-amber-400 px-2 py-0.5 text-[11px] font-bold text-amber-950" data-testid="host-star-badge">★ Star Host</span>}
+                        </p>
                         <p className="text-sm text-stone-500">
                             {h?.online ? <span className="text-emerald-600 font-medium">● Online now</span> : joined ? `Hosting since ${joined}` : 'GoBnB host'}
                         </p>
@@ -48,6 +50,7 @@ export default function HostContactCard({ propertyId, fallbackHost = {}, onMessa
                     className="mt-4 w-full flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-orange-500 to-rose-500 text-white font-semibold py-3 shadow-md shadow-orange-500/25 hover:brightness-105 transition">
                     <MessageCircle className="h-5 w-5" />Chat with {name.split(' ')[0]}
                 </button>
+                {h?.star_host && <p className="mt-3 text-xs text-stone-600">⭐ Star Hosts are top-rated and reply fast to guests.</p>}
                 <p className="mt-2 text-center text-xs text-stone-500">Ask about dates, food, parking or early check-in. Free, no booking needed.</p>
             </div>
         </div>

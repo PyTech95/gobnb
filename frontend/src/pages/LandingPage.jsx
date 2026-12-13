@@ -18,6 +18,9 @@ import MessagesNavLink from '../components/chat/MessagesNavLink';
 import { SlidersHorizontal, TicketPercent } from 'lucide-react';
 import { LOGO_URL } from '../lib/brand';
 import ListingCard from '../components/features/ListingCard';
+import SearchMap from '../components/map/SearchMap';
+import QuickFilterChips from '../components/search/QuickFilterChips';
+import { Map as MapIcon, LayoutGrid } from 'lucide-react';
 import { HomeHero, PopularDestinations, TrustStrip, HostCta, HostButton, HostStrip } from '../components/home/HomeSections';
 import { openSupport } from '../components/SupportWidget';
 import { OffersStrip, RecentlyViewed } from '../components/perks/HomePerks';
@@ -47,6 +50,7 @@ const LandingPage = () => {
     const { properties, loading, error, params, update, retry, activeFilterCount, correctedTo } = usePropertySearch();
     const selectedCategory = params.category;
     const [filtersOpen, setFiltersOpen] = useState(false);
+    const [showMap, setShowMap] = useState(false);
 
     const handleCategoryChange = (categoryId) => update({ category: categoryId });
 
@@ -149,6 +153,7 @@ const LandingPage = () => {
                     <ResultsHeader count={properties.length} params={params} correctedTo={correctedTo}
                         onSort={(sort) => update({ filters: { ...params.filters, sort } })} onClear={clearAll} />
                 )}
+                <QuickFilterChips filters={params.filters} onChange={(f) => update({ filters: f })} className="mb-6" />
                 {/* Property Grid - Airbnb Style */}
                 {loading ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-6">
@@ -175,12 +180,28 @@ const LandingPage = () => {
                         </Button>
                         {!error && params.location && <NearbyHint location={params.location} onPick={(place) => update({ location: place })} />}
                     </div>
+                ) : showMap ? (
+                    <div className="flex gap-6 items-start" data-testid="map-split">
+                        <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+                            {properties.map(property => (
+                                <ListingCard key={property.id} property={property} checkIn={params.check_in} checkOut={params.check_out} />
+                            ))}
+                        </div>
+                        <SearchMap properties={properties} checkIn={params.check_in} checkOut={params.check_out}
+                            className="hidden md:block w-[42%] shrink-0 sticky top-24 h-[calc(100vh-8rem)] rounded-2xl border border-stone-200" />
+                    </div>
                 ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-6">
                         {properties.map(property => (
                             <ListingCard key={property.id} property={property} checkIn={params.check_in} checkOut={params.check_out} />
                         ))}
                     </div>
+                )}
+                {!loading && properties.length > 0 && (
+                    <button type="button" onClick={() => { setShowMap((v) => !v); window.scrollTo({ top: 0, behavior: 'smooth' }); }} data-testid="toggle-map"
+                        className="fixed z-40 bottom-8 left-1/2 -translate-x-1/2 inline-flex items-center gap-2 rounded-full bg-stone-900 text-white px-5 py-3 text-sm font-semibold shadow-xl hover:scale-105 transition">
+                        {showMap ? <><LayoutGrid className="h-4 w-4" />Show list</> : <><MapIcon className="h-4 w-4" />Show map</>}
+                    </button>
                 )}
                 {showHome && <HostCta />}
             </main>

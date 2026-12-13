@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Toaster } from 'sonner';
@@ -16,6 +16,8 @@ import PropertyDetails from './pages/PropertyDetails';
 import HostLandingPage from './pages/HostLandingPage';
 import Navbar from './components/Navbar';
 import useReferralClaim from './hooks/useReferralClaim';
+import { initNativePush } from './lib/push';
+import SharedWishlist from './pages/SharedWishlist';
 import Footer from './components/Footer';
 
 // Mobile Pages
@@ -138,6 +140,8 @@ function AppRoutes() {
   const isMobile = useIsMobile();
   const { user } = useAuth();
   useReferralClaim(user);
+  const navigateTo = useNavigate();
+  useEffect(() => { initNativePush(navigateTo); }, [navigateTo]);
   
   return (
     <Routes>
@@ -158,6 +162,7 @@ function AppRoutes() {
       {/* City pages (SEO), compare saved places, booking invoice: same on phone and desktop */}
       <Route path="/stays/:city" element={<CityPage />} />
       <Route path="/compare" element={<ComparePage />} />
+      <Route path="/saved/:token" element={<SharedWishlist />} />
       <Route path="/offers" element={<OffersPage />} />
       <Route path="/invoice/:bookingId" element={<ProtectedRoute allowedRoles={['guest', 'host', 'admin', 'super_admin']}><InvoicePage /></ProtectedRoute>} />
 

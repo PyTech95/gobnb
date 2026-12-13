@@ -24,9 +24,12 @@ export const TOGGLE_FILTERS = [
   { key: 'free_cancellation', param: 'free_cancellation', label: 'Free cancellation', emoji: '↩️', hint: 'Flexible policy: full refund up to 24 h before check-in' },
   { key: 'pets', param: 'pets', label: 'Pet friendly', emoji: '🐾', hint: 'Bring your pet along' },
   { key: 'star_host', param: 'star_host', label: 'Star Hosts', emoji: '⭐', hint: 'Top-rated hosts who reply fast' },
+  { key: 'day_use', param: 'day_use', label: 'Day use', emoji: '☀️', hint: 'Book for a few hours during the day' },
+  { key: 'part_payment', param: 'part_payment', label: 'Pay at property', emoji: '💵', hint: 'Pay 25% now, the rest at check-in' },
 ];
 export const EMPTY_FILTERS = { min_price: '', max_price: '', bedrooms: '', amenities: [], sort: '', instant_book: false,
-  couple_friendly: false, local_id: false, free_cancellation: false, pets: false, star_host: false };
+  couple_friendly: false, local_id: false, free_cancellation: false, pets: false, star_host: false,
+  day_use: false, part_payment: false };
 
 // Search lives in the address bar (?location=Goa&check_in=...), so it can be shared, bookmarked
 // and opened from any page (e.g. the search box in the top bar of a listing page).

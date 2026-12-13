@@ -9,6 +9,7 @@ Imported at the bottom of server.py, after every shared helper exists.
 import asyncio
 import hashlib
 import hmac
+import math
 import io
 import os
 import secrets
@@ -229,6 +230,11 @@ async def notify(user_id: str, type_: str, title: str, body: str = "", link: str
         await ws_manager.send_personal_message({"type": "notification", "notification": note}, str(user_id))
     except Exception:
         pass
+    try:  # phone / browser pop-up (push.py); never blocks or breaks the request
+        from push import push_in_background
+        push_in_background(str(user_id), type_, title, body, link)
+    except Exception:
+        pass
     if email:
         user = await db.users.find_one({"_id": oid(user_id)})
         if user and user.get("is_active", True) and not user.get("deleted"):
@@ -284,6 +290,15 @@ async def public_config():
 
 class PaymentOrderIn(BaseModel):
     booking_id: str
+    plan: Optional[str] = "full"  # "full" or "part" (pay PART_PAY_PERCENT now, the rest at the property)
+
+
+PART_PAY_PERCENT = 25  # MakeMyTrip / Agoda style "pay a part now, rest at the property" (host opts in per listing)
+
+
+def part_pay_split(total: float) -> tuple:
+    advance = money(math.ceil(float(total) * PART_PAY_PERCENT / 100))
+    return advance, money(float(total) - advance)
 
 
 class PaymentVerifyIn(BaseModel):
@@ -333,7 +348,17 @@ async def create_payment_order(data: PaymentOrderIn, current_user: User = Depend
     if booking.get("status") not in ("pending", "confirmed"):
         raise HTTPException(status_code=400, detail="This booking can no longer be paid")
     booking = await _ensure_breakdown(booking)
-    amount_paise = int(round(booking["total_price"] * 100))
+    plan_fields = {"payment_plan": "full", "advance_amount": None, "balance_due": 0}
+    amount = float(booking["total_price"])
+    if data.plan == "part":
+        prop_pp = await db.properties.find_one(prop_query(str(booking.get("property_id"))), {"part_payment": 1})
+        if not (prop_pp or {}).get("part_payment"):
+            raise HTTPException(status_code=400, detail="This stay needs full payment online")
+        advance, balance = part_pay_split(amount)
+        plan_fields = {"payment_plan": "part", "advance_amount": advance, "balance_due": balance}
+        amount = advance
+    await db.bookings.update_one(booking_key(booking), {"$set": plan_fields})
+    amount_paise = int(round(amount * 100))
     ps = await get_pay_settings()
     if not (ps.live or ps.demo):
         raise HTTPException(status_code=503, detail="Online payments are not set up yet. Please try later.")
@@ -360,25 +385,40 @@ async def create_payment_order(data: PaymentOrderIn, current_user: User = Depend
         "name": "GoBnB",
         "description": (prop or {}).get("title", "Stay booking"),
         "prefill": {"name": current_user.name, "email": current_user.email},
+        "plan": plan_fields["payment_plan"],
+        "part_payment": ({"allowed": True, "percent": PART_PAY_PERCENT,
+                          "advance": part_pay_split(booking["total_price"])[0], "balance": part_pay_split(booking["total_price"])[1]}
+                         if (prop or {}).get("part_payment") else {"allowed": False}),
     }
 
 
 async def _mark_paid(booking: dict, payment_id: str, order_id: str, method: str):
     if booking.get("payment_status") == "paid":
         return
+    part = booking.get("payment_plan") == "part" and booking.get("advance_amount")
+    paid_now = float(booking["advance_amount"]) if part else float(booking.get("total_price") or 0)
+    extra = {}
+    if part:
+        # The host collects the balance in person, so GoBnB transfers only what is left of their payout.
+        balance = float(booking.get("balance_due") or 0)
+        extra = {"host_payout_full": booking.get("host_payout"), "host_collects_at_property": balance,
+                 "host_payout": money(max(0.0, float(booking.get("host_payout") or 0) - balance))}
     await db.bookings.update_one(booking_key(booking), {"$set": {
         "payment_status": "paid",
         "payment_id": payment_id,
         "payment_order_id": order_id,
         "payment_method": method,
         "paid_at": now_utc().isoformat(),
+        "amount_paid": money(paid_now),
+        **extra,
     }})
+    booking.update(extra)
     await db.payments.insert_one({
         "id": str(uuid.uuid4()),
         "booking_id": str(booking["_id"]),
         "guest_id": booking.get("guest_id"),
         "host_id": booking.get("host_id"),
-        "amount": booking.get("total_price"),
+        "amount": money(paid_now),
         "currency": "INR",
         "provider": "razorpay" if method != "demo" else "demo",
         "payment_id": payment_id,
@@ -468,7 +508,8 @@ async def razorpay_webhook(request: Request):
 
 async def refund_booking(booking: dict, amount: float, reason: str, initiated_by: str) -> dict:
     """Refund money for a paid booking (Razorpay or demo) and keep a record."""
-    amount = money(amount)
+    paid_online = float(booking.get("amount_paid") or booking.get("total_price") or 0)
+    amount = money(min(float(amount), paid_online))  # part payments: never refund more than was paid online
     record = {
         "id": str(uuid.uuid4()),
         "booking_id": str(booking["_id"]),
@@ -495,7 +536,7 @@ async def refund_booking(booking: dict, amount: float, reason: str, initiated_by
             record["status"] = "failed"  # admin can retry from the Refunds page
     await db.refunds.insert_one(dict(record))
     if record["status"] == "processed":
-        new_status = "refunded" if amount >= (booking.get("total_price") or 0) else "partially_refunded"
+        new_status = "refunded" if amount >= paid_online else "partially_refunded"
         await db.bookings.update_one(booking_key(booking), {"$set": {"payment_status": new_status, "refund_amount": amount}})
     return clean(record)
 
@@ -641,6 +682,7 @@ class ReviewIn(BaseModel):
     accuracy: Optional[int] = Field(default=None, ge=1, le=5)
     location: Optional[int] = Field(default=None, ge=1, le=5)
     value: Optional[int] = Field(default=None, ge=1, le=5)
+    photos: Optional[List[str]] = None  # up to 6 photo URLs from POST /api/uploads
 
 
 class ReplyIn(BaseModel):
@@ -677,7 +719,8 @@ async def create_review(data: ReviewIn, current_user: User = Depends(get_current
         "guest_id": str(current_user.id),
         "guest_name": current_user.name,
         "guest_avatar": current_user.avatar_url,
-        **data.model_dump(exclude={"booking_id"}),
+        **data.model_dump(exclude={"booking_id", "photos"}),
+        "photos": [u for u in (data.photos or []) if isinstance(u, str) and "/api/uploads/" in u and len(u) < 500][:6],
         "host_reply": None,
         "created_at": now_utc().isoformat(),
     }
@@ -706,7 +749,8 @@ async def property_reviews(property_id: str, limit: int = 50, viewer=Depends(opt
     for c in ("cleanliness", "accuracy", "location", "value"):
         vals = [r[c] for r in items if r.get(c)]
         cats[c] = round(sum(vals) / len(vals), 1) if vals else None
-    return {"average": avg, "count": n, "categories": cats, "items": items}
+    photos = [{"url": u, "review_id": r.get("id"), "guest_name": r.get("guest_name")} for r in items for u in (r.get("photos") or [])][:30]
+    return {"average": avg, "count": n, "categories": cats, "items": items, "photos": photos}
 
 
 @router.get("/host/reviews")
@@ -802,6 +846,8 @@ async def search_properties(
     pets: Optional[bool] = None,
     free_cancellation: Optional[bool] = None,
     star_host: Optional[bool] = None,
+    day_use: Optional[bool] = None,
+    part_payment: Optional[bool] = None,
     skip: int = 0,
     limit: int = 30,
     response: Response = None,
@@ -835,6 +881,11 @@ async def search_properties(
         q["local_id_accepted"] = True
     if pets:
         q["pets_allowed"] = True
+    if day_use:
+        q["day_use"] = True
+        q["day_use_price"] = {"$gt": 0}
+    if part_payment:
+        q["part_payment"] = True
     if free_cancellation:
         q["cancellation_policy"] = {"$in": ["flexible", None]}
     if guests:
@@ -885,6 +936,7 @@ async def search_properties(
                                           check_in=check_in, check_out=check_out, sort=sort, keyword=keyword,
                                           instant_book=instant_book, couple_friendly=couple_friendly, local_id=local_id,
                                           pets=pets, free_cancellation=free_cancellation, star_host=star_host,
+                                          day_use=day_use, part_payment=part_payment,
                                           skip=0, limit=limit, response=None, _retry=True)
             if out and response is not None:
                 response.headers["X-Search-Location"] = place["name"]

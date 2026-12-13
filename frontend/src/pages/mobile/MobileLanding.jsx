@@ -12,6 +12,8 @@ import usePropertySearch, { EMPTY_FILTERS } from '../../hooks/usePropertySearch'
 import ListingCard from '../../components/features/ListingCard';
 import SearchMap from '../../components/map/SearchMap';
 import QuickFilterChips from '../../components/search/QuickFilterChips';
+import TotalPriceToggle from '../../components/search/TotalPriceToggle';
+import TripPlannerBanner from '../../components/ai/TripPlanner';
 import { Map as MapIcon } from 'lucide-react';
 import FiltersDialog from '../../components/features/FiltersDialog';
 import NotificationBell from '../../components/features/NotificationBell';
@@ -127,6 +129,7 @@ const MobileLanding = () => {
                     <>
                         <HostStrip />
                         <HomeHero firstName={user?.name?.split(' ')[0]} onOpenSearch={openSearch} />
+                        <TripPlannerBanner className="mb-6" onApply={(s) => { update(s); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
                         <RecentlyViewed />
                         <OffersStrip />
                         <PopularDestinations onPick={(place) => { update({ location: place }); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
@@ -136,6 +139,7 @@ const MobileLanding = () => {
                     </>
                 )}
                 <QuickFilterChips filters={params.filters} onChange={(f) => update({ filters: f })} className="-mx-4 px-4 mb-4" />
+                {hasSearch && <TotalPriceToggle className="w-full justify-between mb-4" />}
                 {loading ? (
                     <div className="space-y-6">
                         {[1, 2, 3].map(i => (
@@ -168,7 +172,7 @@ const MobileLanding = () => {
                                 onSort={(sort) => update({ filters: { ...params.filters, sort } })} onClear={() => { clearSearch(); update({ category: 'all' }); }} />
                         )}
                         {properties.map(property => (
-                            <ListingCard key={property.id} property={property} size="lg" checkIn={params.check_in} checkOut={params.check_out} />
+                            <ListingCard key={property.id} property={property} size="lg" checkIn={params.check_in} checkOut={params.check_out} guests={params.guests} />
                         ))}
                     </div>
                 )}

@@ -171,6 +171,12 @@ class PropertyCreate(BaseModel):
     couple_friendly: Optional[bool] = False
     local_id_accepted: Optional[bool] = False
     child_friendly: Optional[bool] = True
+    # Pay part now, rest at the property (host opts in)
+    part_payment: Optional[bool] = False
+    # Day use (OYO / Goibibo hourly stays): a daytime slot without the night
+    day_use: Optional[bool] = False
+    day_use_price: Optional[float] = Field(default=None, ge=0)
+    day_use_hours: Optional[str] = "11:00-17:00"
     smoking_allowed: Optional[bool] = False
     parties_allowed: Optional[bool] = False
     # Safety Features
@@ -245,6 +251,12 @@ class Property(BaseModel):
     couple_friendly: Optional[bool] = False
     local_id_accepted: Optional[bool] = False
     child_friendly: Optional[bool] = True
+    # Pay part now, rest at the property (host opts in)
+    part_payment: Optional[bool] = False
+    # Day use (OYO / Goibibo hourly stays): a daytime slot without the night
+    day_use: Optional[bool] = False
+    day_use_price: Optional[float] = Field(default=None, ge=0)
+    day_use_hours: Optional[str] = "11:00-17:00"
     smoking_allowed: Optional[bool] = False
     parties_allowed: Optional[bool] = False
     # Safety Features
@@ -265,6 +277,7 @@ class BookingCreate(BaseModel):
     check_in: datetime
     check_out: datetime
     guests: Optional[int] = 1
+    booking_type: Optional[str] = "night"  # "night" or "day_use"
 
 class Booking(BaseModel):
     id: Optional[PyObjectId] = Field(default=None, validation_alias=AliasChoices("id", "_id"))
@@ -285,6 +298,8 @@ class Booking(BaseModel):
     coins_used: Optional[int] = None
     total_price: float
     payment_status: Optional[str] = None
+    booking_type: Optional[str] = "night"
+    day_use_hours: Optional[str] = None
     status: str = "pending"
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     model_config = ConfigDict(populate_by_name=True, arbitrary_types_allowed=True)
@@ -428,11 +443,12 @@ def _to_utc(value):
         value = value.replace(tzinfo=timezone.utc)
     return value if isinstance(value, datetime) else None
 
-async def _has_date_conflict(property_id: str, check_in: datetime, check_out: datetime) -> bool:
-    """True if the dates overlap an active booking or an OTA-blocked range."""
-    existing = await db.bookings.find(
-        {"property_id": property_id, "status": {"$in": ["pending", "confirmed"]}}
-    ).to_list(2000)
+async def _has_date_conflict(property_id: str, check_in: datetime, check_out: datetime, exclude_id=None) -> bool:
+    """True if the dates overlap an active booking or an OTA-blocked range (optionally ignoring one booking)."""
+    q = {"property_id": property_id, "status": {"$in": ["pending", "confirmed"]}}
+    if exclude_id is not None:
+        q["_id"] = {"$ne": exclude_id}
+    existing = await db.bookings.find(q).to_list(2000)
     blocked = await db.blocked_dates.find({"property_id": property_id}).to_list(2000)
     hold_from = datetime.now(timezone.utc) - timedelta(minutes=30)
     def holds_dates(b):
@@ -693,6 +709,16 @@ async def create_booking(booking: BookingCreate, current_user: User = Depends(ge
     if check_out.tzinfo is None:
         check_out = check_out.replace(tzinfo=timezone.utc)
         
+    day_use = booking_dict.get('booking_type') == 'day_use'
+    if day_use:
+        if not prop.get('day_use') or not prop.get('day_use_price'):
+            raise HTTPException(status_code=400, detail="This stay does not offer day use")
+        # A day-use slot holds that date (stored as one date step, so an overnight check-in that day clashes
+        # but a guest checking out that morning does not).
+        check_in = check_in.replace(hour=0, minute=0, second=0, microsecond=0)
+        check_out = check_in + timedelta(days=1)
+    else:
+        booking_dict['booking_type'] = 'night'
     nights = (check_out - check_in).days
     if nights < 1:
         raise HTTPException(status_code=400, detail="Minimum 1 night stay")
@@ -706,13 +732,15 @@ async def create_booking(booking: BookingCreate, current_user: User = Depends(ge
         
     from features import price_breakdown, get_pay_settings
     ps = await get_pay_settings()
-    per_night = await nightly_prices(prop, check_in.date(), nights)
+    per_night = [float(prop['day_use_price'])] if day_use else await nightly_prices(prop, check_in.date(), nights)
     nights_total = sum(per_night)
-    disc_pct = stay_discount_percent(prop, nights)
+    disc_pct = 0 if day_use else stay_discount_percent(prop, nights)
     disc_amount = round(nights_total * disc_pct / 100, 2)
     booking_dict.update(price_breakdown(nights_total - disc_amount, 1, ps.fee_pct, ps.commission_pct))
     booking_dict.update(nights_total=round(nights_total, 2), discount_percent=disc_pct, discount_amount=disc_amount)
     booking_dict['payment_status'] = "unpaid"
+    if day_use:
+        booking_dict['day_use_hours'] = prop.get('day_use_hours') or "11:00-17:00"
     
     new_booking = await db.bookings.insert_one(booking_dict)
     created_booking = await db.bookings.find_one({"_id": new_booking.inserted_id})
@@ -2185,6 +2213,14 @@ from messaging import router as messaging_router  # noqa: E402
 app.include_router(messaging_router)
 from stay_extras import router as stay_extras_router, start_extra_jobs  # noqa: E402
 app.include_router(stay_extras_router)
+from booking_changes import router as booking_changes_router  # noqa: E402
+app.include_router(booking_changes_router)
+from trip_assistant import router as trip_assistant_router  # noqa: E402
+app.include_router(trip_assistant_router)
+from push import router as push_router  # noqa: E402
+app.include_router(push_router)
+from trip_extras import router as trip_extras_router, start_trip_jobs  # noqa: E402
+app.include_router(trip_extras_router)
 from ai_pricing import router as ai_pricing_router  # noqa: E402
 app.include_router(ai_pricing_router)
 
@@ -2230,6 +2266,7 @@ async def start_background_jobs():
     except Exception as e:
         logger.warning(f"demo listings: {e}")
     await start_extra_jobs()  # after the sample listings exist (they get stay tags once)
+    start_trip_jobs()
     try:
         from demo_listings import seed_demo_reviews_once
         await seed_demo_reviews_once(db)

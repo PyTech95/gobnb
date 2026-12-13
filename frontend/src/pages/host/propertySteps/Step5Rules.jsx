@@ -3,6 +3,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
+import StayOptionsFields from '@/components/host/StayOptionsFields';
 
 const Step5Rules = ({ formData, updateFormData }) => {
     const safetyFeatures = [
@@ -94,6 +95,13 @@ const Step5Rules = ({ formData, updateFormData }) => {
                         />
                         <label htmlFor="localid" className="text-sm cursor-pointer">Local ID Accepted (guests from the same city)</label>
                     </div>
+                </div>
+            </div>
+
+            <div>
+                <Label className="text-base font-semibold">Payment & day use</Label>
+                <div className="mt-3">
+                    <StayOptionsFields value={formData} onChange={updateFormData} basePrice={formData.price_per_night || formData.base_price} />
                 </div>
             </div>
 

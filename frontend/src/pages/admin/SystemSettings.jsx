@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
-import { CreditCard, ExternalLink, Copy, CheckCircle2, XCircle, Loader2, MessageSquare, Sparkles, Images, Mail, Wallet, Image as ImageIcon } from 'lucide-react';
+import { CreditCard, ExternalLink, Copy, CheckCircle2, XCircle, Loader2, MessageSquare, Sparkles, Images, Mail, Wallet, Image as ImageIcon, Bell } from 'lucide-react';
 import { LOGO_URL } from '../../lib/brand';
 import { toast } from 'sonner';
 import { api, errorMessage } from '../../lib/api';
@@ -386,6 +386,55 @@ const AiSettings = () => {
     );
 };
 
+// Push notifications: website works out of the box; store apps need a Firebase service account.
+const PushSettings = () => {
+    const [s, setS] = useState(null);
+    const [json, setJson] = useState('');
+    const [busy, setBusy] = useState(false);
+    useEffect(() => { api.get('/admin/settings/push').then(({ data }) => setS(data)).catch(() => {}); }, []);
+    const save = async (patch) => {
+        setBusy(true);
+        try { const { data } = await api.put('/admin/settings/push', patch); setS(data); setJson(''); toast.success('Push settings saved'); }
+        catch (err) { toast.error(errorMessage(err)); } finally { setBusy(false); }
+    };
+    if (!s) return null;
+    const total = Object.values(s.devices || {}).reduce((a, b) => a + b, 0);
+    return (
+        <Card data-testid="push-settings">
+            <CardHeader>
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <CardTitle className="flex items-center gap-2"><Bell className="h-5 w-5" />Push notifications</CardTitle>
+                    <Badge className={s.enabled ? 'bg-green-100 text-green-700' : 'bg-stone-100 text-stone-600'}>{s.enabled ? 'On' : 'Off'}</Badge>
+                </div>
+                <CardDescription>
+                    Booking updates, messages and price drops pop up on users' phones and computers. Website and Android Chrome work automatically.
+                    For the Play Store / App Store apps, paste a Firebase service account (Firebase console &gt; Project settings &gt; Service accounts &gt; Generate new private key).
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                <div className="flex items-center justify-between">
+                    <div><div className="font-medium">Send push notifications</div><div className="text-sm text-stone-500">{total} device{total === 1 ? '' : 's'} signed up{total ? ` (${Object.entries(s.devices).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}</div></div>
+                    <Switch checked={s.enabled} disabled={busy} onCheckedChange={(v) => save({ enabled: v })} aria-label="Send push notifications" />
+                </div>
+                <div className="border-t pt-4 space-y-2">
+                    <div className="font-medium">Mobile apps (Firebase)</div>
+                    {s.fcm_project
+                        ? <p className="text-sm text-green-700 flex items-center gap-2"><CheckCircle2 className="h-4 w-4" />Connected to Firebase project {s.fcm_project}</p>
+                        : <p className="text-sm text-stone-500">Not connected. The apps keep working, they just don't get pop-ups yet.</p>}
+                    <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (json.trim()) save({ fcm_service_account: json.trim() }); }}>
+                        <textarea value={json} onChange={(e) => setJson(e.target.value)} rows={3} autoComplete="off" spellCheck={false}
+                            placeholder='{"type": "service_account", "project_id": "...", ...}' className="w-full rounded-md border border-stone-300 p-2 font-mono text-xs" aria-label="Firebase service account JSON" />
+                        <div className="flex gap-2">
+                            <Button type="submit" disabled={!json.trim() || busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}</Button>
+                            {s.fcm_project && <Button type="button" variant="ghost" className="text-red-600" onClick={() => save({ clear_fcm: true })}>Disconnect</Button>}
+                        </div>
+                    </form>
+                </div>
+            </CardContent>
+        </Card>
+    );
+};
+
 // Automatic host payouts (Razorpay Route). Manual "Mark paid" keeps working for everyone else.
 const PayoutAutoSettings = () => {
     const [s, setS] = useState(null);
@@ -485,6 +534,7 @@ const SystemSettings = () => (
         <SmsSettings />
         <EmailSettings />
         <AiSettings />
+        <PushSettings />
         <DemoListings />
         <InvoiceSettingsCard />
         <BrandSettings />

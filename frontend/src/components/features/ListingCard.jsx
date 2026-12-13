@@ -5,6 +5,8 @@ import useWishlist from '../../hooks/useWishlist';
 import { formatINR } from '../../lib/api';
 import { placeShort } from '../../lib/place';
 import { isGuestFavourite, isInstantBook } from '../../lib/listing';
+import useTotalPrice from '../../hooks/useTotalPrice';
+import useAppConfig from '../../hooks/useAppConfig';
 
 export const FALLBACK_IMG = '/icons/icon-512.png';
 
@@ -19,17 +21,22 @@ const nightsBetween = (a, b) => {
  * Swipe through photos on phones (scroll-snap), arrows on hover on desktop.
  * Pass `checkIn`/`checkOut` to show the total for the stay like Airbnb does.
  */
-export default function ListingCard({ property, checkIn, checkOut, onUnsave, size = 'md', priceDrop = null }) {
+export default function ListingCard({ property, checkIn, checkOut, guests, onUnsave, size = 'md', priceDrop = null }) {
     const { isSaved, toggle } = useWishlist();
     const saved = isSaved(property.id);
     const images = property.images?.length ? property.images.slice(0, 6) : [FALLBACK_IMG];
     const [index, setIndex] = useState(0);
     const track = useRef(null);
     const nights = nightsBetween(checkIn, checkOut);
+    const [showTotal] = useTotalPrice();
+    const appConfig = useAppConfig();
+    const feeMult = 1 + (appConfig?.guest_service_fee_percent ?? 12) / 100;
     const fav = isGuestFavourite(property);
     const instant = isInstantBook(property);
     const tags = [property.couple_friendly && 'Couple friendly', property.local_id_accepted && 'Local ID OK',
-        (!property.cancellation_policy || property.cancellation_policy === 'flexible') && 'Free cancellation'].filter(Boolean);
+        (!property.cancellation_policy || property.cancellation_policy === 'flexible') && 'Free cancellation',
+        property.day_use && property.day_use_price && `Day use ₹${Number(property.day_use_price).toLocaleString('en-IN')}`,
+        property.part_payment && 'Pay at property'].filter(Boolean);
     const rating = property.rating_avg ? Number(property.rating_avg).toFixed(2).replace(/0$/, '') : null;
 
     const go = (e, dir) => {
@@ -47,7 +54,7 @@ export default function ListingCard({ property, checkIn, checkOut, onUnsave, siz
     };
 
     return (
-        <Link to={`/properties/${property.id}`} className="group block" data-testid="listing-card">
+        <Link to={`/properties/${property.id}${checkIn && checkOut ? `?check_in=${checkIn}&check_out=${checkOut}${guests ? `&guests=${guests}` : ''}` : ''}`} className="group block" data-testid="listing-card">
             <div className={`relative ${size === 'lg' ? 'aspect-[4/3.6]' : 'aspect-square'} rounded-2xl overflow-hidden mb-3 bg-stone-100 shadow-sm`}>
                 <div ref={track} onScroll={onScroll}
                     className="flex h-full w-full overflow-x-auto snap-x snap-mandatory scrollbar-hide">
@@ -136,13 +143,20 @@ export default function ListingCard({ property, checkIn, checkOut, onUnsave, siz
                         ↓ ₹{priceDrop.drop.toLocaleString('en-IN')} cheaper since you saved it
                     </p>
                 )}
-                <p className="pt-1 text-stone-900">
-                    <span className="font-semibold">{formatINR(property.price_per_night)}</span>
-                    <span className="text-stone-500"> night</span>
-                    {nights > 0 && (
-                        <span className="text-stone-500"> · <span className="underline">{formatINR(property.price_per_night * nights)} total</span></span>
-                    )}
-                </p>
+                {showTotal ? (
+                    <p className="pt-1 text-stone-900" data-testid="card-total-price">
+                        <span className="font-semibold">{formatINR(Math.round(property.price_per_night * Math.max(nights, 1) * feeMult))}</span>
+                        <span className="text-stone-500"> {nights > 0 ? `total for ${nights} night${nights > 1 ? 's' : ''}` : 'night'} · incl. fees</span>
+                    </p>
+                ) : (
+                    <p className="pt-1 text-stone-900">
+                        <span className="font-semibold">{formatINR(property.price_per_night)}</span>
+                        <span className="text-stone-500"> night</span>
+                        {nights > 0 && (
+                            <span className="text-stone-500"> · <span className="underline">{formatINR(property.price_per_night * nights)} total</span></span>
+                        )}
+                    </p>
+                )}
             </div>
         </Link>
     );

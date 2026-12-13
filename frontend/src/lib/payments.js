@@ -12,8 +12,8 @@ const loadScript = () =>
     document.body.appendChild(s);
   });
 
-export async function createOrder(bookingId) {
-  const { data } = await api.post('/payments/order', { booking_id: bookingId });
+export async function createOrder(bookingId, plan = 'full') {
+  const { data } = await api.post('/payments/order', { booking_id: bookingId, plan });
   return data;
 }
 

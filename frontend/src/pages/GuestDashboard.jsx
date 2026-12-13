@@ -18,7 +18,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { 
-    Calendar, MapPin, Users, Home, Clock, MessageSquare,
+    Calendar, MapPin, Users, Home, Clock, MessageSquare, CalendarClock, Share2,
     Star, ChevronRight, Plane, Settings, LogOut, Heart,
     Globe, User, Menu, X, Phone, Mail
 } from 'lucide-react';
@@ -29,9 +29,11 @@ import { api, errorMessage, formatINR } from '../lib/api';
 import { LOGO_URL } from '../lib/brand';
 import PaymentDialog from '../components/features/PaymentDialog';
 import CancelBookingDialog from '../components/features/CancelBookingDialog';
+import ChangeDatesDialog from '../components/features/ChangeDatesDialog';
 import ReviewDialog from '../components/features/ReviewDialog';
 import NotificationBell from '../components/features/NotificationBell';
 import AccountSettings from '../components/features/AccountSettings';
+import NotificationSettings from '../components/features/NotificationSettings';
 import PropertyGridCard from '../components/features/PropertyGridCard';
 import ArrivalGuide from '../components/features/ArrivalGuide';
 import { GuestBottomNav } from '../components/MobileAppLayout';
@@ -69,6 +71,18 @@ const GuestDashboard = () => {
     const [reviewBooking, setReviewBooking] = useState(null);
     const [saved, setSaved] = useState(null);
     const [priceDrops, setPriceDrops] = useState({});
+    const [changeBooking, setChangeBooking] = useState(null);
+    const shareSaved = async () => {
+        try {
+            const { data } = await api.post('/wishlist-share');
+            const url = `${window.location.origin.replace(/^capacitor:\/\/localhost|^https?:\/\/localhost$/, 'https://gobnb.co.in')}${data.path}`;
+            const text = `My saved stays on GoBnB: ${url}`;
+            if (navigator.share) { try { await navigator.share({ title: 'My GoBnB wishlist', text, url }); return; } catch { /* closed */ } }
+            try { await navigator.clipboard.writeText(url); toast.success('Link copied. Share it with friends & family.'); }
+            catch { window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener'); }
+        } catch (e) { toast.error(errorMessage(e)); }
+    };
+    const canChangeDates = (b) => ['pending', 'confirmed'].includes(b.status) && new Date(b.check_in) > new Date(new Date().toDateString());
     const [isPhone, setIsPhone] = useState(() => isNativeApp || window.innerWidth < 768);
     useEffect(() => {
         const r = () => setIsPhone(isNativeApp || window.innerWidth < 768);
@@ -201,7 +215,13 @@ const GuestDashboard = () => {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 mt-4 pt-3 border-t border-stone-100">
-                        <span className="font-bold text-lg">{formatINR(booking.total_price)}</span>
+                        <span>
+                            <span className="font-bold text-lg">{formatINR(booking.total_price)}</span>
+                            {booking.payment_plan === 'part' && booking.payment_status === 'paid' && booking.balance_due > 0 && (
+                                <span className="block text-xs font-semibold text-amber-700" data-testid="balance-due">{formatINR(booking.balance_due)} to pay at the property</span>
+                            )}
+                            {booking.booking_type === 'day_use' && <span className="block text-xs font-semibold text-sky-700">☀️ Day use · {(booking.day_use_hours || '11:00-17:00').replace('-', ' – ')}</span>}
+                        </span>
                         <div className="flex flex-wrap gap-2">
                             {booking.status === 'pending' && booking.payment_status === 'unpaid' && (
                                 <Button size="sm" className="rounded-full" onClick={() => setPayBooking(booking)} data-testid="pay-now">Pay now</Button>
@@ -214,6 +234,11 @@ const GuestDashboard = () => {
                             <Button variant="outline" size="sm" className="rounded-full" onClick={() => handleMessageHost(booking)}>
                                 <MessageSquare className="h-4 w-4 mr-1" />Message host
                             </Button>
+                            {canChangeDates(booking) && (
+                                <Button variant="outline" size="sm" className="rounded-full" onClick={() => setChangeBooking(booking)} data-testid="change-dates">
+                                    <CalendarClock className="h-4 w-4 mr-1" />{booking.date_change?.status === 'pending' ? 'Change requested' : 'Change dates'}
+                                </Button>
+                            )}
                             {canCancel(booking) && (
                                 <Button variant="ghost" size="sm" className="rounded-full text-red-600" onClick={() => setCancelBooking(booking)}>Cancel</Button>
                             )}
@@ -342,6 +367,7 @@ const GuestDashboard = () => {
                     <div>
                         <div className="flex items-center justify-between gap-3 mb-6">
                             <h1 className="text-2xl md:text-3xl font-bold text-stone-900">Saved places</h1>
+                            {saved?.length > 0 && <button type="button" onClick={shareSaved} className="ml-auto px-4 py-2 rounded-full border border-stone-300 text-sm font-medium hover:border-stone-500 inline-flex items-center gap-1.5" data-testid="share-saved"><Share2 className="h-4 w-4" />Share list</button>}
                             {saved?.length > 1 && <Link to="/compare" className="px-4 py-2 rounded-full border border-stone-300 text-sm font-medium hover:border-stone-500" data-testid="compare-saved">Compare</Link>}
                         </div>
                         {saved === null ? <div className="bg-stone-100 h-40 rounded-xl animate-pulse" /> :
@@ -364,6 +390,7 @@ const GuestDashboard = () => {
                     <div>
                         <h1 className="text-2xl md:text-3xl font-bold text-stone-900 mb-6">Account</h1>
                         <AccountSettings />
+                        <NotificationSettings />
                         {isPhone && (
                             <div className="mt-6 space-y-3">
                                 <Button onClick={() => openSupport()} variant="outline" className="w-full h-12" data-testid="account-help">
@@ -561,6 +588,7 @@ const GuestDashboard = () => {
 
             <PaymentDialog open={!!payBooking} onOpenChange={(v) => !v && setPayBooking(null)} booking={payBooking}
                 propertyTitle={payBooking?.property_name} onPaid={fetchBookings} />
+            <ChangeDatesDialog open={!!changeBooking} onOpenChange={(v) => !v && setChangeBooking(null)} booking={changeBooking} onDone={fetchBookings} />
             <CancelBookingDialog open={!!cancelBooking} onOpenChange={(v) => !v && setCancelBooking(null)} booking={cancelBooking} onDone={fetchBookings} />
             <ReviewDialog open={!!reviewBooking} onOpenChange={(v) => !v && setReviewBooking(null)} booking={reviewBooking} onDone={fetchBookings} />
 

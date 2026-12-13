@@ -2215,6 +2215,8 @@ from stay_extras import router as stay_extras_router, start_extra_jobs  # noqa: 
 app.include_router(stay_extras_router)
 from booking_changes import router as booking_changes_router  # noqa: E402
 app.include_router(booking_changes_router)
+from trip_assistant import router as trip_assistant_router  # noqa: E402
+app.include_router(trip_assistant_router)
 from ai_pricing import router as ai_pricing_router  # noqa: E402
 app.include_router(ai_pricing_router)
 

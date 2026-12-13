@@ -21,6 +21,7 @@ import ListingCard from '../components/features/ListingCard';
 import SearchMap from '../components/map/SearchMap';
 import QuickFilterChips from '../components/search/QuickFilterChips';
 import TotalPriceToggle from '../components/search/TotalPriceToggle';
+import TripPlannerBanner from '../components/ai/TripPlanner';
 import { Map as MapIcon, LayoutGrid } from 'lucide-react';
 import { HomeHero, PopularDestinations, TrustStrip, HostCta, HostButton, HostStrip } from '../components/home/HomeSections';
 import { openSupport } from '../components/SupportWidget';
@@ -141,6 +142,7 @@ const LandingPage = () => {
                 {showHome && (
                     <>
                         <HomeHero firstName={user?.name?.split(' ')[0]} onSearch={(f) => update(f)} />
+                        <TripPlannerBanner className="mb-8" onApply={(s) => { update(s); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
                         <HostStrip />
                         <TrustStrip />
                         <RecentlyViewed />
@@ -188,7 +190,7 @@ const LandingPage = () => {
                     <div className="flex gap-6 items-start" data-testid="map-split">
                         <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
                             {properties.map(property => (
-                                <ListingCard key={property.id} property={property} checkIn={params.check_in} checkOut={params.check_out} />
+                                <ListingCard key={property.id} property={property} checkIn={params.check_in} checkOut={params.check_out} guests={params.guests} />
                             ))}
                         </div>
                         <SearchMap properties={properties} checkIn={params.check_in} checkOut={params.check_out}
@@ -197,7 +199,7 @@ const LandingPage = () => {
                 ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-6">
                         {properties.map(property => (
-                            <ListingCard key={property.id} property={property} checkIn={params.check_in} checkOut={params.check_out} />
+                            <ListingCard key={property.id} property={property} checkIn={params.check_in} checkOut={params.check_out} guests={params.guests} />
                         ))}
                     </div>
                 )}

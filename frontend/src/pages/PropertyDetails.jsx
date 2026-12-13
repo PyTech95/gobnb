@@ -206,9 +206,13 @@ const PropertyDetails = () => {
     const navigate = useNavigate();
     const [property, setProperty] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [checkIn, setCheckIn] = useState('');
-    const [checkOut, setCheckOut] = useState('');
-    const [guests, setGuests] = useState(1);
+    // Dates and guests carried over from search / AI trip planner (?check_in=&check_out=&guests=)
+    const urlQ = new URLSearchParams(window.location.search);
+    const okDate = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') && d >= new Date().toISOString().slice(0, 10) ? d : '');
+    const qIn = okDate(urlQ.get('check_in')), qOut = okDate(urlQ.get('check_out'));
+    const [checkIn, setCheckIn] = useState(qIn && qOut && qOut > qIn ? qIn : '');
+    const [checkOut, setCheckOut] = useState(qIn && qOut && qOut > qIn ? qOut : '');
+    const [guests, setGuests] = useState(Math.min(Math.max(parseInt(urlQ.get('guests'), 10) || 1, 1), 16));
     const [showAllPhotos, setShowAllPhotos] = useState(false);
     const [showAllAmenities, setShowAllAmenities] = useState(false);
     const [bookSheet, setBookSheet] = useState(false);

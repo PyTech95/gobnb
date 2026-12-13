@@ -21,7 +21,7 @@ const nightsBetween = (a, b) => {
  * Swipe through photos on phones (scroll-snap), arrows on hover on desktop.
  * Pass `checkIn`/`checkOut` to show the total for the stay like Airbnb does.
  */
-export default function ListingCard({ property, checkIn, checkOut, onUnsave, size = 'md', priceDrop = null }) {
+export default function ListingCard({ property, checkIn, checkOut, guests, onUnsave, size = 'md', priceDrop = null }) {
     const { isSaved, toggle } = useWishlist();
     const saved = isSaved(property.id);
     const images = property.images?.length ? property.images.slice(0, 6) : [FALLBACK_IMG];
@@ -54,7 +54,7 @@ export default function ListingCard({ property, checkIn, checkOut, onUnsave, siz
     };
 
     return (
-        <Link to={`/properties/${property.id}`} className="group block" data-testid="listing-card">
+        <Link to={`/properties/${property.id}${checkIn && checkOut ? `?check_in=${checkIn}&check_out=${checkOut}${guests ? `&guests=${guests}` : ''}` : ''}`} className="group block" data-testid="listing-card">
             <div className={`relative ${size === 'lg' ? 'aspect-[4/3.6]' : 'aspect-square'} rounded-2xl overflow-hidden mb-3 bg-stone-100 shadow-sm`}>
                 <div ref={track} onScroll={onScroll}
                     className="flex h-full w-full overflow-x-auto snap-x snap-mandatory scrollbar-hide">

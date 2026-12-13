@@ -49,6 +49,10 @@ For hosts: 0% commission
 • Switch between guest and host mode in the same app
 
 Need help? Write to support@gobnb.co.in or visit https://gobnb.co.in"""
+WHATS_NEW = ("New in this version: message a host before you book, photo reviews, change your trip dates, "
+             "pay at the property, day-use stays, an AI trip planner, booking reminders and notifications, "
+             "plus faster search and many fixes.")
+
 REVIEW_NOTES = (
     "PURPOSE: GoBnB is a marketplace for short stays in India (homestays, villas, hotels). Travellers find and book "
     "verified stays and chat with the host; owners list for free and manage bookings, calendar and earnings.\n"
@@ -157,11 +161,16 @@ def main():
     vid = ver["id"]
     print("  version id", vid, ver["attributes"]["appStoreState"])
 
+    # An update to an app that is already on the App Store must say what's new.
+    released = any(v["attributes"]["appStoreState"] in ("READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION")
+                   for v in versions if v["id"] != vid)
     locs = api("GET", f"/v1/appStoreVersions/{vid}/appStoreVersionLocalizations")["data"]
     for loc in locs:
-        api("PATCH", f"/v1/appStoreVersionLocalizations/{loc['id']}", {"data": {"type": "appStoreVersionLocalizations", "id": loc["id"], "attributes": {
-            "description": DESCRIPTION, "keywords": KEYWORDS, "promotionalText": PROMO,
-            "supportUrl": "https://gobnb.co.in/terms", "marketingUrl": "https://gobnb.co.in"}}})
+        text = {"description": DESCRIPTION, "keywords": KEYWORDS, "promotionalText": PROMO,
+                "supportUrl": "https://gobnb.co.in/terms", "marketingUrl": "https://gobnb.co.in"}
+        if released:
+            text["whatsNew"] = os.environ.get("WHATS_NEW") or WHATS_NEW
+        api("PATCH", f"/v1/appStoreVersionLocalizations/{loc['id']}", {"data": {"type": "appStoreVersionLocalizations", "id": loc["id"], "attributes": text}})
         print("  text set for", loc["attributes"]["locale"])
 
     step("Screenshots (6.9 inch iPhone)")

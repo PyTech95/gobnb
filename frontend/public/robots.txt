@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /host/dashboard
+Disallow: /admin/
+Disallow: /super-admin/
+Disallow: /invoice/
+Disallow: /api/
+
+Sitemap: https://gobnb.co.in/sitemap.xml

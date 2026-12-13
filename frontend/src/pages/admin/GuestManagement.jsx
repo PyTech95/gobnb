@@ -8,12 +8,14 @@ import { Input } from '@/components/ui/input';
 import { Search, Eye, UserX, Calendar, Ban } from 'lucide-react';
 import { toast } from 'sonner';
 import { API } from '../../lib/config';
+import { JourneyDrawer } from './VisitorAnalytics';
 
 
 const GuestManagement = () => {
     const [guests, setGuests] = useState([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
+    const [journeyFor, setJourneyFor] = useState(null);
 
     useEffect(() => {
         fetchGuests();
@@ -149,8 +151,8 @@ const GuestManagement = () => {
                                         </TableCell>
                                         <TableCell className="text-right">
                                             <div className="flex justify-end gap-2">
-                                                <Button variant="ghost" size="sm">
-                                                    <Eye className="h-4 w-4" />
+                                                <Button variant="ghost" size="sm" title="See journey" onClick={() => setJourneyFor(guest.id)}>
+                                                    <Eye className="h-4 w-4" /> <span className="ml-1 text-xs">Journey</span>
                                                 </Button>
                                                 <Button 
                                                     size="sm" 
@@ -172,6 +174,7 @@ const GuestManagement = () => {
                     </Table>
                 </CardContent>
             </Card>
+            <JourneyDrawer userId={journeyFor} onClose={() => setJourneyFor(null)} />
         </div>
     );
 };

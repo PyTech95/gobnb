@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { toast } from 'sonner';
 import { api, errorMessage } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
+import BlockedUsers from '../safety/BlockedUsers';
 
 /** Profile, password and account deletion. Used by guest, host and admin. */
 export default function AccountSettings() {
@@ -33,7 +34,7 @@ export default function AccountSettings() {
   const deleteAccount = async () => {
     setBusy('del');
     try {
-      await api.delete('/auth/me', { data: { password: del.password, confirm: del.confirm } });
+      await api.delete('/auth/me', { data: { password: del.password, confirm: del.confirm.trim().toUpperCase() } });
       toast.success('Your account has been deleted');
       logout();
       window.location.href = '/';
@@ -62,6 +63,7 @@ export default function AccountSettings() {
           </form>
         </CardContent>
       </Card>
+      {!['super_admin', 'admin'].includes(user?.role) && <BlockedUsers />}
       <Card className="border-red-200">
         <CardHeader><CardTitle className="text-red-700">Delete account</CardTitle>
           <CardDescription>Your profile and saved places are removed permanently. Booking records are kept anonymously for tax and legal reasons.</CardDescription></CardHeader>
@@ -75,9 +77,9 @@ export default function AccountSettings() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>Delete your account?</DialogTitle><DialogDescription>This cannot be undone.</DialogDescription></DialogHeader>
           <div className="space-y-3">
-            <div><Label htmlFor="del-pw">Password</Label><Input id="del-pw" type="password" value={del.password} onChange={(e) => setDel({ ...del, password: e.target.value })} /></div>
-            <div><Label htmlFor="del-confirm">Type DELETE to confirm</Label><Input id="del-confirm" value={del.confirm} onChange={(e) => setDel({ ...del, confirm: e.target.value })} /></div>
-            <Button variant="destructive" className="w-full" disabled={del.confirm !== 'DELETE' || busy === 'del'} onClick={deleteAccount}>
+            <div><Label htmlFor="del-pw">Password <span className="font-normal text-stone-500">(leave empty if you sign in with OTP)</span></Label><Input id="del-pw" type="password" autoComplete="current-password" value={del.password} onChange={(e) => setDel({ ...del, password: e.target.value })} /></div>
+            <div><Label htmlFor="del-confirm">Type DELETE to confirm</Label><Input id="del-confirm" autoCapitalize="characters" autoCorrect="off" autoComplete="off" spellCheck={false} value={del.confirm} onChange={(e) => setDel({ ...del, confirm: e.target.value })} /></div>
+            <Button variant="destructive" className="w-full" disabled={del.confirm.trim().toUpperCase() !== 'DELETE' || busy === 'del'} onClick={deleteAccount}>
               {busy === 'del' ? 'Deleting…' : 'Delete account permanently'}
             </Button>
           </div>

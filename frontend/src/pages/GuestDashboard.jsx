@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { Crown } from 'lucide-react';
+import RewardsPanel from '../components/perks/RewardsPanel';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
@@ -16,23 +18,31 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { 
-    Calendar, MapPin, Users, Home, Clock, MessageSquare,
+    Calendar, MapPin, Users, Home, Clock, MessageSquare, CalendarClock, Share2,
     Star, ChevronRight, Plane, Settings, LogOut, Heart,
     Globe, User, Menu, X, Phone, Mail
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
-import ChatWindow from '../components/ChatWindow';
 import { API } from '../lib/config';
 import { api, errorMessage, formatINR } from '../lib/api';
 import { LOGO_URL } from '../lib/brand';
 import PaymentDialog from '../components/features/PaymentDialog';
 import CancelBookingDialog from '../components/features/CancelBookingDialog';
+import ChangeDatesDialog from '../components/features/ChangeDatesDialog';
 import ReviewDialog from '../components/features/ReviewDialog';
 import NotificationBell from '../components/features/NotificationBell';
 import AccountSettings from '../components/features/AccountSettings';
+import NotificationSettings from '../components/features/NotificationSettings';
 import PropertyGridCard from '../components/features/PropertyGridCard';
 import ArrivalGuide from '../components/features/ArrivalGuide';
+import { GuestBottomNav } from '../components/MobileAppLayout';
+import HostChatDialog from '../components/features/HostChatDialog';
+import Inbox from '../components/chat/Inbox';
+import ReferEarnCard from '../components/perks/ReferEarnCard';
+import { isNativeApp } from '../lib/native';
+import { ChevronLeft, Headphones } from 'lucide-react';
+import { openSupport } from '../components/SupportWidget';
 
 
 const GuestDashboard = () => {
@@ -60,9 +70,35 @@ const GuestDashboard = () => {
     const [cancelBooking, setCancelBooking] = useState(null);
     const [reviewBooking, setReviewBooking] = useState(null);
     const [saved, setSaved] = useState(null);
+    const [priceDrops, setPriceDrops] = useState({});
+    const [changeBooking, setChangeBooking] = useState(null);
+    const shareSaved = async () => {
+        try {
+            const { data } = await api.post('/wishlist-share');
+            const url = `${window.location.origin.replace(/^capacitor:\/\/localhost|^https?:\/\/localhost$/, 'https://gobnb.co.in')}${data.path}`;
+            const text = `My saved stays on GoBnB: ${url}`;
+            if (navigator.share) { try { await navigator.share({ title: 'My GoBnB wishlist', text, url }); return; } catch { /* closed */ } }
+            try { await navigator.clipboard.writeText(url); toast.success('Link copied. Share it with friends & family.'); }
+            catch { window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener'); }
+        } catch (e) { toast.error(errorMessage(e)); }
+    };
+    const canChangeDates = (b) => ['pending', 'confirmed'].includes(b.status) && new Date(b.check_in) > new Date(new Date().toDateString());
+    const [isPhone, setIsPhone] = useState(() => isNativeApp || window.innerWidth < 768);
+    useEffect(() => {
+        const r = () => setIsPhone(isNativeApp || window.innerWidth < 768);
+        window.addEventListener('resize', r);
+        return () => window.removeEventListener('resize', r);
+    }, []);
+    const goBack = () => {
+        if (window.history.state && window.history.state.idx > 0) navigate(-1);
+        else navigate('/', { replace: true });
+    };
 
     useEffect(() => {
-        if (view === 'saved') api.get('/wishlist').then(r => setSaved(r.data)).catch(() => setSaved([]));
+        if (view === 'saved') {
+            api.get('/wishlist').then(r => setSaved(r.data)).catch(() => setSaved([]));
+            api.get('/wishlist/price-drops').then(r => setPriceDrops(r.data || {})).catch(() => {});
+        }
     }, [view]);
 
     useEffect(() => {
@@ -128,68 +164,86 @@ const GuestDashboard = () => {
             cancelled: 'bg-red-100 text-red-700',
             rejected: 'bg-red-100 text-red-700'
         };
-        return <Badge className={colors[status] || 'bg-stone-100'}>{statusLabel(booking)}</Badge>;
+        return <Badge className={`${colors[status] || 'bg-stone-100'} rounded-full shadow-sm border-0`}>{statusLabel(booking)}</Badge>;
+    };
+
+    const daysUntil = (d) => Math.ceil((new Date(d) - new Date()) / 86400000);
+    const tripHint = (b) => {
+        if (['cancelled', 'rejected', 'completed'].includes(b.status)) return null;
+        const d = daysUntil(b.check_in);
+        if (d > 1) return `Check-in in ${d} days`;
+        if (d === 1) return 'Check-in tomorrow';
+        if (new Date(b.check_out) > new Date()) return 'Happening now';
+        return null;
     };
 
     const BookingCard = ({ booking }) => (
-        <Card className="overflow-hidden hover:shadow-md transition-shadow">
-            <div className="flex flex-col md:flex-row">
-                {/* Property Image */}
-                <div className="md:w-48 h-32 md:h-auto">
-                    <img 
-                        src={booking.property_image || 'https://images.unsplash.com/photo-1564013799919-ab600027ffc6?w=400'}
+        <Card className="overflow-hidden rounded-2xl border-stone-200 hover:shadow-lg transition-shadow" data-testid="trip-card">
+            <div className="flex flex-col sm:flex-row">
+                <div className="relative sm:w-56 h-40 sm:h-auto shrink-0 bg-stone-100">
+                    <img
+                        src={booking.property_image || '/icons/icon-512.png'}
                         alt={booking.property_name || 'Property'}
                         className="w-full h-full object-cover"
+                        onError={(e) => { if (!e.target.src.endsWith('/icons/icon-512.png')) e.target.src = '/icons/icon-512.png'; }}
                     />
+                    <div className="absolute top-3 left-3">{getStatusBadge(booking)}</div>
+                    {tripHint(booking) && (
+                        <span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-2.5 py-1 text-xs font-semibold text-stone-900 shadow">{tripHint(booking)}</span>
+                    )}
                 </div>
-                
-                {/* Booking Details */}
-                <CardContent className="flex-1 p-4">
-                    <div className="flex items-start justify-between mb-2">
-                        <div>
-                            <h3 className="font-semibold text-lg text-stone-900">
-                                {booking.property_name || 'Property Booking'}
-                            </h3>
-                            <p className="text-sm text-stone-500 flex items-center gap-1">
-                                <MapPin className="h-3 w-3" />
-                                {booking.property_location || 'Location'}
-                            </p>
+
+                <CardContent className="flex-1 p-4 md:p-5">
+                    <h3 className="font-semibold text-lg text-stone-900 leading-snug">{booking.property_name || 'Property Booking'}</h3>
+                    <p className="text-sm text-stone-500 flex items-center gap-1 mt-0.5">
+                        <MapPin className="h-3.5 w-3.5" />{booking.property_location || 'Location'}
+                    </p>
+
+                    <div className="grid grid-cols-3 gap-2 mt-4 text-sm">
+                        <div className="rounded-xl bg-stone-50 px-3 py-2">
+                            <p className="text-[11px] uppercase tracking-wide text-stone-500">Check-in</p>
+                            <p className="font-semibold">{format(new Date(booking.check_in), 'd MMM')}</p>
                         </div>
-                        {getStatusBadge(booking)}
+                        <div className="rounded-xl bg-stone-50 px-3 py-2">
+                            <p className="text-[11px] uppercase tracking-wide text-stone-500">Checkout</p>
+                            <p className="font-semibold">{format(new Date(booking.check_out), 'd MMM')}</p>
+                        </div>
+                        <div className="rounded-xl bg-stone-50 px-3 py-2">
+                            <p className="text-[11px] uppercase tracking-wide text-stone-500">Guests</p>
+                            <p className="font-semibold">{booking.guests || 1}</p>
+                        </div>
                     </div>
-                    
-                    <div className="flex flex-wrap gap-4 text-sm text-stone-600 mt-3">
-                        <span className="flex items-center gap-1">
-                            <Calendar className="h-4 w-4" />
-                            {format(new Date(booking.check_in), 'MMM d')} - {format(new Date(booking.check_out), 'MMM d, yyyy')}
-                        </span>
-                        <span className="flex items-center gap-1">
-                            <Users className="h-4 w-4" />
-                            {booking.guests} guests
-                        </span>
-                    </div>
-                    
+
                     <div className="flex flex-wrap items-center justify-between gap-2 mt-4 pt-3 border-t border-stone-100">
-                        <span className="font-bold text-lg">{formatINR(booking.total_price)}</span>
+                        <span>
+                            <span className="font-bold text-lg">{formatINR(booking.total_price)}</span>
+                            {booking.payment_plan === 'part' && booking.payment_status === 'paid' && booking.balance_due > 0 && (
+                                <span className="block text-xs font-semibold text-amber-700" data-testid="balance-due">{formatINR(booking.balance_due)} to pay at the property</span>
+                            )}
+                            {booking.booking_type === 'day_use' && <span className="block text-xs font-semibold text-sky-700">☀️ Day use · {(booking.day_use_hours || '11:00-17:00').replace('-', ' – ')}</span>}
+                        </span>
                         <div className="flex flex-wrap gap-2">
                             {booking.status === 'pending' && booking.payment_status === 'unpaid' && (
-                                <Button size="sm" onClick={() => setPayBooking(booking)} data-testid="pay-now">Pay now</Button>
+                                <Button size="sm" className="rounded-full" onClick={() => setPayBooking(booking)} data-testid="pay-now">Pay now</Button>
                             )}
                             {canReview(booking) && (
-                                <Button size="sm" onClick={() => setReviewBooking(booking)}>
+                                <Button size="sm" className="rounded-full" onClick={() => setReviewBooking(booking)}>
                                     <Star className="h-4 w-4 mr-1" />Write review
                                 </Button>
                             )}
-                            <Button variant="outline" size="sm" onClick={() => handleMessageHost(booking)}>
-                                <MessageSquare className="h-4 w-4 mr-1" />
-                                Message Host
+                            <Button variant="outline" size="sm" className="rounded-full" onClick={() => handleMessageHost(booking)}>
+                                <MessageSquare className="h-4 w-4 mr-1" />Message host
                             </Button>
-                            {canCancel(booking) && (
-                                <Button variant="ghost" size="sm" className="text-red-600" onClick={() => setCancelBooking(booking)}>Cancel</Button>
+                            {canChangeDates(booking) && (
+                                <Button variant="outline" size="sm" className="rounded-full" onClick={() => setChangeBooking(booking)} data-testid="change-dates">
+                                    <CalendarClock className="h-4 w-4 mr-1" />{booking.date_change?.status === 'pending' ? 'Change requested' : 'Change dates'}
+                                </Button>
                             )}
-                            <Button variant="ghost" size="sm" onClick={() => handleViewDetails(booking)}>
-                                View Details
-                                <ChevronRight className="h-4 w-4 ml-1" />
+                            {canCancel(booking) && (
+                                <Button variant="ghost" size="sm" className="rounded-full text-red-600" onClick={() => setCancelBooking(booking)}>Cancel</Button>
+                            )}
+                            <Button variant="ghost" size="sm" className="rounded-full" onClick={() => handleViewDetails(booking)}>
+                                Details<ChevronRight className="h-4 w-4 ml-1" />
                             </Button>
                         </div>
                     </div>
@@ -216,12 +270,19 @@ const GuestDashboard = () => {
     return (
         <div className="min-h-screen bg-stone-50">
             {/* Header */}
-            <header className="bg-white border-b border-stone-200 sticky top-0 z-50">
+            <header className="bg-white border-b border-stone-200 sticky top-0 z-50 safe-area-top">
                 <div className="max-w-7xl mx-auto px-4 lg:px-8">
                     <div className="flex items-center justify-between h-16">
-                        <Link to="/" className="flex items-center gap-2">
-                            <img src={LOGO_URL} alt="GoBnB" className="h-10" />
-                        </Link>
+                        <div className="flex items-center gap-1 min-w-0">
+                            {isPhone && (
+                                <button onClick={goBack} className="p-2 -ml-2 rounded-full hover:bg-stone-100 active:scale-95" aria-label="Back" data-testid="dashboard-back">
+                                    <ChevronLeft className="h-6 w-6" />
+                                </button>
+                            )}
+                            <Link to="/" className="flex items-center gap-2">
+                                <img src={LOGO_URL} alt="GoBnB" className={isPhone ? 'h-8' : 'h-10'} />
+                            </Link>
+                        </div>
                         
                         <div className="flex items-center gap-2 md:gap-4">
                             <NotificationBell />
@@ -259,6 +320,10 @@ const GuestDashboard = () => {
                                         <Heart className="h-4 w-4" />
                                         Saved
                                     </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => setView('rewards')} className="flex items-center gap-2">
+                                        <Crown className="h-4 w-4 text-amber-500" />
+                                        GoBnB Rewards
+                                    </DropdownMenuItem>
                                     <DropdownMenuItem onClick={switchToHosting} className="flex items-center gap-2 font-medium" data-testid="switch-to-hosting">
                                         <Home className="h-4 w-4" />
                                         {user?.role === 'host' ? 'Switch to hosting' : 'Become a host'}
@@ -286,28 +351,59 @@ const GuestDashboard = () => {
             {/* Main Content */}
             <main className="max-w-7xl mx-auto px-4 lg:px-8 py-6 md:py-8 pb-24 md:pb-8">
                 <div className="flex gap-2 mb-6 overflow-x-auto">
-                    {[['trips', 'Trips'], ['saved', 'Saved'], ['account', 'Account']].map(([k, label]) => (
+                    {[['trips', 'Trips'], ['messages', 'Messages'], ['saved', 'Saved'], ['rewards', 'Rewards'], ['account', 'Account']].map(([k, label]) => (
                         <button key={k} onClick={() => setView(k)}
                             className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap ${view === k ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-700'}`}>
                             {label}
                         </button>
                     ))}
                 </div>
+                {view === 'messages' && (
+                    <div data-testid="guest-messages" className="h-[calc(100dvh-13rem)] md:h-[calc(100vh-14rem)] min-h-[26rem] -mx-4 md:mx-0">
+                        <Inbox role="guest" title="Messages" openConversationId={searchParams.get('c')} />
+                    </div>
+                )}
                 {view === 'saved' && (
                     <div>
-                        <h1 className="text-2xl md:text-3xl font-bold text-stone-900 mb-6">Saved places</h1>
+                        <div className="flex items-center justify-between gap-3 mb-6">
+                            <h1 className="text-2xl md:text-3xl font-bold text-stone-900">Saved places</h1>
+                            {saved?.length > 0 && <button type="button" onClick={shareSaved} className="ml-auto px-4 py-2 rounded-full border border-stone-300 text-sm font-medium hover:border-stone-500 inline-flex items-center gap-1.5" data-testid="share-saved"><Share2 className="h-4 w-4" />Share list</button>}
+                            {saved?.length > 1 && <Link to="/compare" className="px-4 py-2 rounded-full border border-stone-300 text-sm font-medium hover:border-stone-500" data-testid="compare-saved">Compare</Link>}
+                        </div>
                         {saved === null ? <div className="bg-stone-100 h-40 rounded-xl animate-pulse" /> :
                          saved.length === 0 ? <EmptyState message="Nothing saved yet" icon={Heart} /> : (
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                                {saved.map(p => <PropertyGridCard key={p.id} property={p} onUnsave={() => setSaved(saved.filter(x => x.id !== p.id))} />)}
+                                {saved.map(p => <PropertyGridCard key={p.id} property={p} priceDrop={priceDrops[p.id]} onUnsave={() => setSaved(saved.filter(x => x.id !== p.id))} />)}
                             </div>
                         )}
+                    </div>
+                )}
+                {view === 'rewards' && (
+                    <div data-testid="rewards-view">
+                        <h1 className="text-2xl md:text-3xl font-bold text-stone-900 mb-6">GoBnB Rewards</h1>
+                        <RewardsPanel />
+                        <ReferEarnCard className="mt-6" />
+                        <Link to="/offers" className="mt-4 inline-block text-sm font-semibold underline">See all offers &amp; coupon codes</Link>
                     </div>
                 )}
                 {view === 'account' && (
                     <div>
                         <h1 className="text-2xl md:text-3xl font-bold text-stone-900 mb-6">Account</h1>
                         <AccountSettings />
+                        <NotificationSettings />
+                        {isPhone && (
+                            <div className="mt-6 space-y-3">
+                                <Button onClick={() => openSupport()} variant="outline" className="w-full h-12" data-testid="account-help">
+                                    <Headphones className="h-4 w-4 mr-2" />Help &amp; support
+                                </Button>
+                                <Button onClick={switchToHosting} variant="outline" className="w-full h-12" data-testid="switch-to-hosting-account">
+                                    <Home className="h-4 w-4 mr-2" />{user?.role === 'host' ? 'Switch to hosting' : 'Become a host'}
+                                </Button>
+                                <Button onClick={() => { logout(); navigate('/'); }} variant="outline" className="w-full h-12 text-red-600 border-red-200">
+                                    <LogOut className="h-4 w-4 mr-2" />Log out
+                                </Button>
+                            </div>
+                        )}
                     </div>
                 )}
                 {view === 'trips' && (<>
@@ -457,6 +553,9 @@ const GuestDashboard = () => {
                                 {selectedBooking.payment_status && (
                                     <p className="text-sm text-stone-500 mt-1">Payment: {selectedBooking.payment_status.replace('_', ' ')}{selectedBooking.refund_amount ? ` · refund ${formatINR(selectedBooking.refund_amount)}` : ''}</p>
                                 )}
+                                {selectedBooking.payment_status && selectedBooking.payment_status !== 'unpaid' && (
+                                    <Link to={`/invoice/${selectedBooking.id}`} className="inline-block text-sm font-medium underline mt-2" data-testid="download-invoice">Download invoice</Link>
+                                )}
                             </div>
 
                             {['confirmed', 'completed'].includes(selectedBooking.status) && <ArrivalGuide bookingId={selectedBooking.id} />}
@@ -489,20 +588,13 @@ const GuestDashboard = () => {
 
             <PaymentDialog open={!!payBooking} onOpenChange={(v) => !v && setPayBooking(null)} booking={payBooking}
                 propertyTitle={payBooking?.property_name} onPaid={fetchBookings} />
+            <ChangeDatesDialog open={!!changeBooking} onOpenChange={(v) => !v && setChangeBooking(null)} booking={changeBooking} onDone={fetchBookings} />
             <CancelBookingDialog open={!!cancelBooking} onOpenChange={(v) => !v && setCancelBooking(null)} booking={cancelBooking} onDone={fetchBookings} />
             <ReviewDialog open={!!reviewBooking} onOpenChange={(v) => !v && setReviewBooking(null)} booking={reviewBooking} onDone={fetchBookings} />
 
-            {/* Chat Dialog */}
-            <Dialog open={chatOpen} onOpenChange={setChatOpen}>
-                <DialogContent className="max-w-lg h-[600px] p-0 overflow-hidden">
-                    <ChatWindow 
-                        bookingId={chatBookingId}
-                        currentUser={user}
-                        isOpen={chatOpen}
-                        onClose={() => setChatOpen(false)}
-                    />
-                </DialogContent>
-            </Dialog>
+            {/* Chat with the host about a trip */}
+            <HostChatDialog open={chatOpen} onOpenChange={setChatOpen} bookingId={chatBookingId} />
+            {isPhone && <GuestBottomNav />}
         </div>
     );
 };

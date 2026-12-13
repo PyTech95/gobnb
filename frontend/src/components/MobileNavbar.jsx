@@ -43,7 +43,7 @@ const MobileNavbar = () => {
                                         <p className="font-medium">{user.email}</p>
                                     </div>
                                     <Link 
-                                        to={user.role === 'super_admin' ? '/super-admin' : user.role === 'host' ? '/host/dashboard' : '/dashboard'}
+                                        to={['super_admin', 'admin'].includes(user.role) ? '/super-admin' : user.role === 'host' ? '/host/dashboard' : '/dashboard'}
                                         className="block py-2 px-3 hover:bg-stone-100 rounded-lg"
                                         onClick={() => setMenuOpen(false)}
                                     >
@@ -100,7 +100,7 @@ const MobileNavbar = () => {
                             <span className="text-xs">Alerts</span>
                         </Link>
                         <Link 
-                            to={user.role === 'super_admin' ? '/super-admin' : user.role === 'host' ? '/host/dashboard' : '/dashboard'}
+                            to={['super_admin', 'admin'].includes(user.role) ? '/super-admin' : user.role === 'host' ? '/host/dashboard' : '/dashboard'}
                             className="flex flex-col items-center gap-1 p-2 hover:text-primary"
                         >
                             <User className="h-6 w-6" />

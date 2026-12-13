@@ -3,11 +3,11 @@
 #
 # Repository secrets needed (Settings > Secrets and variables > Actions):
 #   REACT_APP_BACKEND_URL, REACT_APP_PUBLIC_WEB_URL   same as the Android build
-#   APPLE_TEAM_ID                  10-character Team ID (developer.apple.com > Membership)
-#   APP_STORE_CONNECT_KEY_ID       App Store Connect > Users and Access > Integrations > API key
-#   APP_STORE_CONNECT_ISSUER_ID
-#   APP_STORE_CONNECT_KEY_BASE64   base64 of the downloaded AuthKey_XXXX.p8
-# Signing is automatic (Xcode cloud signing with the API key); the app record com.gobnb.app
+#   APP_STORE_CONNECT_KEY          full text of the downloaded AuthKey_XXXX.p8 (open in Notepad, copy all)
+#                                  (or APP_STORE_CONNECT_KEY_BASE64 = base64 of that file)
+#   APPLE_TEAM_ID / APP_STORE_CONNECT_KEY_ID / APP_STORE_CONNECT_ISSUER_ID are optional:
+#   they default to the PyTech Digital team values below (these IDs are not secret).
+# The archive is built unsigned; export signs it with Apple cloud-managed distribution signing (API key); the app record com.gobnb.app
 # must exist in App Store Connect first.
 name: iOS app
 on:
@@ -15,13 +15,125 @@ on:
     inputs:
       version_name:
         description: Version shown in the store (e.g. 1.0.0)
-        default: 1.0.0
+        default: 1.0.3
         required: true
+      task:
+        description: build = build and upload to TestFlight; listing = fill App Store listing; submit = listing + send to App Review; demo-video = record the App Review demo on the iPhone Simulator
+        type: choice
+        options: [build, listing, submit, demo-video]
+        default: build
+      demo_city:
+        description: City the demo video searches for (demo-video only)
+        default: Goa
+        required: false
+permissions:
+  contents: write
 jobs:
-  build:
-    runs-on: macos-15
+  demo-video:
+    # Builds the app with the demo autopilot (frontend/src/demo/autopilot.js), runs it on an
+    # iPhone Simulator against the live backend and records the screen. The video is attached
+    # to a GitHub pre-release "review-video-<run>" and kept as a workflow artifact.
+    if: inputs.task == 'demo-video'
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
+      - name: Use newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | grep -E 'Xcode_[0-9.]+\.app$' | sort -V | tail -1)
+          echo "Using $X"; sudo xcode-select -s "$X"; xcodebuild -version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: frontend/yarn.lock
+      - name: Build web app with demo autopilot
+        working-directory: frontend
+        env:
+          CI: "false"
+          REACT_APP_DEMO_AUTOPILOT: "1"
+          REACT_APP_DEMO_CITY: ${{ inputs.demo_city || 'Goa' }}
+          REACT_APP_BACKEND_URL: ${{ secrets.REACT_APP_BACKEND_URL || 'https://gobnb.co.in' }}
+          REACT_APP_PUBLIC_WEB_URL: ${{ secrets.REACT_APP_PUBLIC_WEB_URL || 'https://gobnb.co.in' }}
+        run: yarn install --frozen-lockfile && yarn build && npx cap sync ios
+      - name: Build for the iOS Simulator
+        working-directory: frontend/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=${{ inputs.version_name }} build | tail -5
+          find "$RUNNER_TEMP/dd/Build/Products" -name App.app -maxdepth 2
+      - name: Boot an iPhone, install, record
+        run: |
+          set -x
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          d=json.load(sys.stdin)["devices"]
+          best=None
+          for rt,devs in d.items():
+              if "iOS" not in rt: continue
+              for x in devs:
+                  n=x["name"]
+                  if n.startswith("iPhone") and "Pro" in n and "Max" not in n:
+                      key=(rt, n)
+                      if best is None or key>best[0]: best=(key,x["udid"])
+          print(best[1] if best else "")')
+          [ -n "$UDID" ] || UDID=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone[^(]*\(([0-9A-F-]{36})\)' | grep -oE '[0-9A-F-]{36}')
+          echo "Simulator $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products" -name App.app -maxdepth 2 | head -1)
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p "$RUNNER_TEMP/out"
+          sleep 5
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$RUNNER_TEMP/out/gobnb-ios-demo.mp4" &
+          REC=$!
+          sleep 3
+          xcrun simctl launch "$UDID" com.gobnb.app
+          for i in $(seq 1 26); do sleep 10; xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/out/shot-$(printf %03d $((i*10))).png" >/dev/null 2>&1 || true; done
+          kill -INT $REC; wait $REC || true
+          ls -la "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-demo-video
+          path: ${{ runner.temp }}/out
+      - name: Publish video as a pre-release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/out"
+          zip -q shots.zip shot-*.png
+          gh release create "review-video-${{ github.run_number }}" gobnb-ios-demo.mp4 shots.zip \
+            --repo "${{ github.repository }}" --prerelease --target "${{ github.sha }}" \
+            --title "App Review demo video (run ${{ github.run_number }})" --notes "iPhone Simulator recording of the demo autopilot."
+  listing:
+    if: inputs.task == 'listing' || inputs.task == 'submit'
+    runs-on: ubuntu-latest
+    env:
+      KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID || '6FXFKCT55Q' }}
+      ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID || 'c65ab95e-1501-4eb2-8008-46bb490fbd81' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fill App Store listing (scripts/asc_store.py)
+        env:
+          KEY_TEXT: ${{ secrets.APP_STORE_CONNECT_KEY }}
+        run: |
+          mkdir -p ~/private_keys && printf '%s\n' "$KEY_TEXT" > ~/private_keys/key.p8
+          pip install -q pyjwt cryptography requests
+          KEY_FILE=~/private_keys/key.p8 python scripts/asc_store.py --version "${{ inputs.version_name }}" ${{ inputs.task == 'submit' && '--submit' || '' }}
+  build:
+    if: inputs.task == 'build' || inputs.task == ''
+    runs-on: macos-26
+    env:
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID || 'B38XS68W4W' }}
+      KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID || '6FXFKCT55Q' }}
+      ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID || 'c65ab95e-1501-4eb2-8008-46bb490fbd81' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use newest Xcode (App Store needs the iOS 26 SDK or later)
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | grep -E 'Xcode_[0-9.]+\.app$' | sort -V | tail -1)
+          echo "Using $X"; sudo xcode-select -s "$X"; xcodebuild -version
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -31,23 +143,25 @@ jobs:
         working-directory: frontend
         env:
           CI: "false"
-          REACT_APP_BACKEND_URL: ${{ secrets.REACT_APP_BACKEND_URL }}
-          REACT_APP_PUBLIC_WEB_URL: ${{ secrets.REACT_APP_PUBLIC_WEB_URL }}
+          REACT_APP_BACKEND_URL: ${{ secrets.REACT_APP_BACKEND_URL || 'https://gobnb.co.in' }}
+          REACT_APP_PUBLIC_WEB_URL: ${{ secrets.REACT_APP_PUBLIC_WEB_URL || 'https://gobnb.co.in' }}
         run: yarn install --frozen-lockfile && yarn build && npx cap sync ios
       - name: App Store Connect key
         run: |
           mkdir -p ~/private_keys
-          echo "${{ secrets.APP_STORE_CONNECT_KEY_BASE64 }}" | base64 -d > ~/private_keys/AuthKey_${{ secrets.APP_STORE_CONNECT_KEY_ID }}.p8
+          KEY_FILE=~/private_keys/AuthKey_${KEY_ID}.p8
+          if [ -n "$KEY_TEXT" ]; then printf '%s\n' "$KEY_TEXT" > "$KEY_FILE"; else echo "$KEY_B64" | base64 -d > "$KEY_FILE"; fi
+          grep -q "BEGIN PRIVATE KEY" "$KEY_FILE" || { echo "::error::App Store Connect key secret missing or invalid"; exit 1; }
+        env:
+          KEY_TEXT: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          KEY_B64: ${{ secrets.APP_STORE_CONNECT_KEY_BASE64 }}
       - name: Archive
         working-directory: frontend/ios/App
         run: |
           xcodebuild -project App.xcodeproj -scheme App -configuration Release \
             -archivePath "$RUNNER_TEMP/App.xcarchive" -destination 'generic/platform=iOS' \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath ~/private_keys/AuthKey_${{ secrets.APP_STORE_CONNECT_KEY_ID }}.p8 \
-            -authenticationKeyID ${{ secrets.APP_STORE_CONNECT_KEY_ID }} \
-            -authenticationKeyIssuerID ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }} \
-            DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }} CODE_SIGN_STYLE=Automatic \
+            DEVELOPMENT_TEAM=$TEAM_ID CODE_SIGN_STYLE=Automatic \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             MARKETING_VERSION=${{ inputs.version_name }} CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             archive
       - name: Upload to App Store Connect
@@ -59,13 +173,13 @@ jobs:
           <plist version="1.0"><dict>
             <key>method</key><string>app-store-connect</string>
             <key>destination</key><string>upload</string>
-            <key>teamID</key><string>${{ secrets.APPLE_TEAM_ID }}</string>
+            <key>teamID</key><string>$TEAM_ID</string>
             <key>signingStyle</key><string>automatic</string>
           </dict></plist>
           PLIST
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" \
             -allowProvisioningUpdates \
-            -authenticationKeyPath ~/private_keys/AuthKey_${{ secrets.APP_STORE_CONNECT_KEY_ID }}.p8 \
-            -authenticationKeyID ${{ secrets.APP_STORE_CONNECT_KEY_ID }} \
-            -authenticationKeyIssuerID ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+            -authenticationKeyPath ~/private_keys/AuthKey_${KEY_ID}.p8 \
+            -authenticationKeyID $KEY_ID \
+            -authenticationKeyIssuerID $ISSUER_ID

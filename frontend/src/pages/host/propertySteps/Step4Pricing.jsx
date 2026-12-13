@@ -1,7 +1,7 @@
 import React from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { DollarSign } from 'lucide-react';
+import AiPricingBox from '../../../components/host/AiPricingBox';
 
 const Step4Pricing = ({ formData, updateFormData }) => {
     return (
@@ -31,6 +31,15 @@ const Step4Pricing = ({ formData, updateFormData }) => {
                     </div>
                 </div>
             </div>
+
+            <AiPricingBox
+                price={formData.price_per_night}
+                weekendPrice={formData.weekend_price}
+                location={[formData.address, formData.city, formData.state].filter(Boolean).join(', ') || formData._edit_location}
+                propertyId={formData._edit_id}
+                value={formData}
+                onChange={updateFormData}
+            />
 
             <div>
                 <h4 className="font-bold text-stone-900 mb-3">Additional Charges</h4>
@@ -93,6 +102,12 @@ const Step4Pricing = ({ formData, updateFormData }) => {
                         <span>Base Price (per night):</span>
                         <span className="font-bold">₹{formData.price_per_night || 0}</span>
                     </div>
+                    {formData.ai_pricing && (
+                        <div className="flex justify-between text-primary">
+                            <span>GoBnB AI Pricing:</span>
+                            <span className="font-semibold">On · ₹{formData.ai_min_price || Math.round((formData.price_per_night || 0) * 0.8)} – ₹{formData.ai_max_price || Math.round(Math.max(Number(formData.price_per_night) || 0, Number(formData.weekend_price) || 0) * 1.5)}</span>
+                        </div>
+                    )}
                     {formData.cleaning_fee && (
                         <div className="flex justify-between">
                             <span>Cleaning Fee:</span>
@@ -100,12 +115,12 @@ const Step4Pricing = ({ formData, updateFormData }) => {
                         </div>
                     )}
                     <div className="flex justify-between text-xs text-stone-500">
-                        <span>Platform Commission (15%):</span>
-                        <span>₹{(formData.price_per_night * 0.15).toFixed(2)}</span>
+                        <span>GoBnB commission:</span>
+                        <span className="font-semibold text-emerald-700">0% · ₹0</span>
                     </div>
                     <div className="flex justify-between pt-2 border-t">
                         <span className="font-bold">Your Earnings (per night):</span>
-                        <span className="font-bold text-green-600">₹{(formData.price_per_night * 0.85).toFixed(2)}</span>
+                        <span className="font-bold text-green-600">₹{Number(formData.price_per_night || 0).toFixed(2)} (100%)</span>
                     </div>
                 </div>
             </div>

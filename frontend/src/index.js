@@ -43,3 +43,8 @@ if (!isNativeApp) serviceWorkerRegistration.register({
 
 // Request notification permission (optional - can be done later based on user action)
 // serviceWorkerRegistration.requestNotificationPermission();
+
+// App Review demo video only (built with REACT_APP_DEMO_AUTOPILOT=1, never in store builds).
+if (process.env.REACT_APP_DEMO_AUTOPILOT === '1') {
+  import('./demo/autopilot').then((m) => m.runAutopilot({ city: process.env.REACT_APP_DEMO_CITY || 'Goa' }));
+}

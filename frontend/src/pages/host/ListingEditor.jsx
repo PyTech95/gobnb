@@ -1,5 +1,6 @@
 import { toast } from 'sonner';
 import ImageUploader from '../../components/features/ImageUploader';
+import StayOptionsFields from '@/components/host/StayOptionsFields';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -336,6 +337,16 @@ const ListingEditor = ({ propertyId, onBack }) => {
                                         <span>Pets allowed</span>
                                         <Switch checked={formData.pets_allowed} onCheckedChange={(v) => setFormData(prev => ({ ...prev, pets_allowed: v }))} />
                                     </div>
+                                    <div className="flex items-center justify-between p-3 bg-stone-50 rounded-lg">
+                                        <span>Couple friendly (unmarried couples welcome)</span>
+                                        <Switch checked={!!formData.couple_friendly} onCheckedChange={(v) => setFormData(prev => ({ ...prev, couple_friendly: v }))} />
+                                    </div>
+                                    <div className="flex items-center justify-between p-3 bg-stone-50 rounded-lg">
+                                        <span>Local ID accepted</span>
+                                        <Switch checked={!!formData.local_id_accepted} onCheckedChange={(v) => setFormData(prev => ({ ...prev, local_id_accepted: v }))} />
+                                    </div>
+                                    <StayOptionsFields value={formData} basePrice={formData.price_per_night}
+                                        onChange={(patch) => setFormData(prev => ({ ...prev, ...patch }))} />
                                     <div className="flex items-center justify-between p-3 bg-stone-50 rounded-lg">
                                         <span>Smoking allowed</span>
                                         <Switch checked={formData.smoking_allowed} onCheckedChange={(v) => setFormData(prev => ({ ...prev, smoking_allowed: v }))} />

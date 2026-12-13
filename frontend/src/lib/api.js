@@ -10,6 +10,27 @@ api.interceptors.request.use((cfg) => {
   return cfg;
 });
 
+// A saved token that the server no longer accepts (expired / reset demo database):
+// sign the user out and send them to the login page instead of failing silently.
+export const handleSessionExpired = () => {
+  if (!localStorage.getItem('token')) return;
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+  if (!window.location.pathname.startsWith('/login')) {
+    const next = encodeURIComponent(window.location.pathname + window.location.search);
+    window.location.assign(`/login?expired=1&redirect=${next}`);
+  }
+};
+
+api.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    const url = err?.config?.url || '';
+    if (err?.response?.status === 401 && !/\/auth\/(login|register|google)/.test(url)) handleSessionExpired();
+    return Promise.reject(err);
+  },
+);
+
 // Turn any API error into one readable sentence.
 export const errorMessage = (err, fallback = 'Something went wrong. Please try again.') => {
   const d = err?.response?.data?.detail;

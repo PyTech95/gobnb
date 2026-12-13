@@ -12,11 +12,12 @@ import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { api, errorMessage, formatINR } from '../../lib/api';
 
-const STATUS_LABEL = { pending: 'Due', upcoming: 'Upcoming', completed: 'Paid' };
+const STATUS_LABEL = { pending: 'Due', upcoming: 'Upcoming', completed: 'Paid', scheduled: 'Auto (Razorpay)' };
 const STATUS_COLOR = {
     pending: 'bg-amber-100 text-amber-800',
     upcoming: 'bg-stone-100 text-stone-700',
     completed: 'bg-green-100 text-green-700',
+    scheduled: 'bg-blue-100 text-blue-700',
 };
 
 const copy = (text) => {
@@ -129,7 +130,7 @@ const PayoutManagement = () => {
         <div className="p-4 sm:p-8 space-y-6">
             <div>
                 <h1 className="text-2xl sm:text-3xl font-serif font-bold text-stone-900">Payouts & Wallet</h1>
-                <p className="text-stone-500 mt-1">A payout is due once the guest has checked in. Send it by bank or UPI, then mark it paid.</p>
+                <p className="text-stone-500 mt-1">A payout is due once the guest has checked in. Send it by bank or UPI, then mark it paid. Hosts connected to automatic payouts are paid by Razorpay Route after check-in (switch it on in System Settings › Payouts).</p>
             </div>
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
@@ -150,6 +151,7 @@ const PayoutManagement = () => {
                 <TabsList className="flex-wrap h-auto">
                     <TabsTrigger value="pending">Due ({count('pending')})</TabsTrigger>
                     <TabsTrigger value="upcoming">Upcoming ({count('upcoming')})</TabsTrigger>
+                    <TabsTrigger value="scheduled">Automatic ({count('scheduled')})</TabsTrigger>
                     <TabsTrigger value="completed">Paid ({count('completed')})</TabsTrigger>
                     <TabsTrigger value="all">All</TabsTrigger>
                 </TabsList>
@@ -199,10 +201,14 @@ const PayoutManagement = () => {
                                     <TableCell>
                                         <Badge className={STATUS_COLOR[p.status]}>{STATUS_LABEL[p.status] || p.status}</Badge>
                                         {p.payment_status === 'partially_refunded' && <div className="text-xs text-stone-500 mt-1">After partial refund</div>}
+                                        {p.status === 'scheduled' && p.auto_release_at && <div className="text-xs text-stone-500 mt-1">Releases {format(new Date(p.auto_release_at), 'dd MMM')}</div>}
+                                        {p.status !== 'scheduled' && p.status !== 'completed' && p.auto_error && <div className="text-xs text-amber-700 mt-1 max-w-[180px]">Auto payout: {p.auto_error}</div>}
                                     </TableCell>
                                     <TableCell className="text-right">
                                         {p.status === 'completed' ? (
                                             <span className="text-xs text-stone-500">Ref {p.reference}</span>
+                                        ) : p.status === 'scheduled' ? (
+                                            <span className="text-xs text-stone-500">{p.route_transfer_id}</span>
                                         ) : (
                                             <Button size="sm" variant={p.status === 'pending' ? 'default' : 'outline'} onClick={() => setPaying(p)}>
                                                 Mark paid

@@ -41,7 +41,7 @@ SECRET_KEY = os.environ.get("JWT_SECRET") or os.environ.get("SECRET_KEY") or "su
 if SECRET_KEY == "supersecretkey":
     logging.getLogger(__name__).warning("JWT_SECRET is not set; using an insecure default. Set it in production!")
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 # 1 day
+ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 30  # 30 days: keeps app users signed in
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -63,6 +63,7 @@ app.add_middleware(
     allow_credentials=cors_origins != ["*"],
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Search-Location"],
 )
 
 app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY)
@@ -119,6 +120,7 @@ class UserCreate(UserBase):
 
 class User(UserBase):
     phone: Optional[str] = None
+    permissions: Optional[List[str]] = None  # sub-admins (role "admin") only
     id: Optional[PyObjectId] = Field(default=None, validation_alias=AliasChoices("id", "_id"))
     is_active: bool = True
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -128,8 +130,24 @@ class PropertyCreate(BaseModel):
     title: str
     description: str
     location: str
+    # Map pin and address parts from the host wizard (so "Edit" can fill them back in)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    address: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    pincode: Optional[str] = None
+    landmark: Optional[str] = None
     property_type: str = "Homestay" # Resort, Homestay, Boutique Homestay, Studio Apartment, Villa
     price_per_night: float
+    weekend_price: Optional[float] = None
+    # Long-stay discounts in % (7+ nights = weekly, 28+ nights = monthly)
+    weekly_discount: Optional[float] = Field(default=None, ge=0, le=90)
+    monthly_discount: Optional[float] = Field(default=None, ge=0, le=90)
+    # GoBnB AI Pricing: nightly price follows demand, kept between min and max
+    ai_pricing: Optional[bool] = False
+    ai_min_price: Optional[float] = Field(default=None, ge=0, le=1000000)
+    ai_max_price: Optional[float] = Field(default=None, ge=0, le=1000000)
     images: List[str] = []
     amenities: List[str] = []
     max_guests: int
@@ -149,6 +167,16 @@ class PropertyCreate(BaseModel):
     check_in_time: Optional[str] = "14:00"
     check_out_time: Optional[str] = "11:00"
     pets_allowed: Optional[bool] = False
+    # India stay tags (MakeMyTrip / OYO filters): unmarried couples welcome, local ID (same-city guests) accepted
+    couple_friendly: Optional[bool] = False
+    local_id_accepted: Optional[bool] = False
+    child_friendly: Optional[bool] = True
+    # Pay part now, rest at the property (host opts in)
+    part_payment: Optional[bool] = False
+    # Day use (OYO / Goibibo hourly stays): a daytime slot without the night
+    day_use: Optional[bool] = False
+    day_use_price: Optional[float] = Field(default=None, ge=0)
+    day_use_hours: Optional[str] = "11:00-17:00"
     smoking_allowed: Optional[bool] = False
     parties_allowed: Optional[bool] = False
     # Safety Features
@@ -183,7 +211,23 @@ class Property(BaseModel):
     title: str
     description: str
     location: str
+    # Map pin and address parts from the host wizard (so "Edit" can fill them back in)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    address: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    pincode: Optional[str] = None
+    landmark: Optional[str] = None
     price_per_night: float
+    weekend_price: Optional[float] = None
+    # Long-stay discounts in % (7+ nights = weekly, 28+ nights = monthly)
+    weekly_discount: Optional[float] = Field(default=None, ge=0, le=90)
+    monthly_discount: Optional[float] = Field(default=None, ge=0, le=90)
+    # GoBnB AI Pricing: nightly price follows demand, kept between min and max
+    ai_pricing: Optional[bool] = False
+    ai_min_price: Optional[float] = Field(default=None, ge=0, le=1000000)
+    ai_max_price: Optional[float] = Field(default=None, ge=0, le=1000000)
     images: List[str] = []
     amenities: List[str] = []
     max_guests: int
@@ -203,6 +247,16 @@ class Property(BaseModel):
     check_in_time: Optional[str] = "14:00"
     check_out_time: Optional[str] = "11:00"
     pets_allowed: Optional[bool] = False
+    # India stay tags (MakeMyTrip / OYO filters): unmarried couples welcome, local ID (same-city guests) accepted
+    couple_friendly: Optional[bool] = False
+    local_id_accepted: Optional[bool] = False
+    child_friendly: Optional[bool] = True
+    # Pay part now, rest at the property (host opts in)
+    part_payment: Optional[bool] = False
+    # Day use (OYO / Goibibo hourly stays): a daytime slot without the night
+    day_use: Optional[bool] = False
+    day_use_price: Optional[float] = Field(default=None, ge=0)
+    day_use_hours: Optional[str] = "11:00-17:00"
     smoking_allowed: Optional[bool] = False
     parties_allowed: Optional[bool] = False
     # Safety Features
@@ -223,6 +277,7 @@ class BookingCreate(BaseModel):
     check_in: datetime
     check_out: datetime
     guests: Optional[int] = 1
+    booking_type: Optional[str] = "night"  # "night" or "day_use"
 
 class Booking(BaseModel):
     id: Optional[PyObjectId] = Field(default=None, validation_alias=AliasChoices("id", "_id"))
@@ -235,8 +290,16 @@ class Booking(BaseModel):
     nights: Optional[int] = None
     subtotal: Optional[float] = None
     service_fee: Optional[float] = None
+    nights_total: Optional[float] = None
+    discount_percent: Optional[float] = None
+    discount_amount: Optional[float] = None
+    coupon_code: Optional[str] = None
+    coupon_discount: Optional[float] = None
+    coins_used: Optional[int] = None
     total_price: float
     payment_status: Optional[str] = None
+    booking_type: Optional[str] = "night"
+    day_use_hours: Optional[str] = None
     status: str = "pending"
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     model_config = ConfigDict(populate_by_name=True, arbitrary_types_allowed=True)
@@ -244,7 +307,9 @@ class Booking(BaseModel):
 # Chat/Messaging Models
 class MessageCreate(BaseModel):
     conversation_id: str
-    content: str
+    content: str = ""
+    attachments: Optional[List[str]] = None  # photo URLs from POST /api/uploads
+    reply_to: Optional[str] = None  # id of the message being answered
 
 class Message(BaseModel):
     id: Optional[str] = None
@@ -302,7 +367,7 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     if expires_delta:
         expire = datetime.now(timezone.utc) + expires_delta
     else:
-        expire = datetime.now(timezone.utc) + timedelta(minutes=15)
+        expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode.update({"exp": expire})
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt
@@ -332,6 +397,38 @@ async def get_current_user(request: Request):
     return User(**user)
 
 
+# ---- Admin access control -------------------------------------------------
+# Super admin can do everything. A sub-admin (role "admin") only gets the
+# sections a super admin ticked for them. Settings, keys and sub-admin
+# management stay super-admin only.
+ADMIN_PERMISSIONS = {
+    "property_approval": "Approve / reject listings",
+    "host_management": "Hosts (view, block)",
+    "guest_management": "Guests (view, block)",
+    "bookings": "Bookings and invoices",
+    "payouts": "Payouts, wallet and refunds",
+    "disputes": "Chats and disputes",
+    "support": "Support inbox",
+    "host_verification": "Host document verification",
+    "reports": "Dashboard, reports and visitor analytics",
+}
+
+
+def has_perm(user, perm: str) -> bool:
+    if user is None:
+        return False
+    if user.role == "super_admin":
+        return True
+    return user.role == "admin" and perm in (user.permissions or [])
+
+
+def require_perm(user, perm: str):
+    if user is None or user.role not in ("super_admin", "admin"):
+        raise HTTPException(status_code=403, detail="Admin access required")
+    if not has_perm(user, perm):
+        raise HTTPException(status_code=403, detail=f"You do not have access to {ADMIN_PERMISSIONS.get(perm, perm).lower()}. Ask the super admin.")
+
+
 def prop_query(property_id: str) -> dict:
     """Match a property by its Mongo _id or its legacy UUID `id` field."""
     return {"$or": [{"_id": oid(property_id)}, {"id": property_id}]}
@@ -346,11 +443,12 @@ def _to_utc(value):
         value = value.replace(tzinfo=timezone.utc)
     return value if isinstance(value, datetime) else None
 
-async def _has_date_conflict(property_id: str, check_in: datetime, check_out: datetime) -> bool:
-    """True if the dates overlap an active booking or an OTA-blocked range."""
-    existing = await db.bookings.find(
-        {"property_id": property_id, "status": {"$in": ["pending", "confirmed"]}}
-    ).to_list(2000)
+async def _has_date_conflict(property_id: str, check_in: datetime, check_out: datetime, exclude_id=None) -> bool:
+    """True if the dates overlap an active booking or an OTA-blocked range (optionally ignoring one booking)."""
+    q = {"property_id": property_id, "status": {"$in": ["pending", "confirmed"]}}
+    if exclude_id is not None:
+        q["_id"] = {"$ne": exclude_id}
+    existing = await db.bookings.find(q).to_list(2000)
     blocked = await db.blocked_dates.find({"property_id": property_id}).to_list(2000)
     hold_from = datetime.now(timezone.utc) - timedelta(minutes=30)
     def holds_dates(b):
@@ -424,6 +522,11 @@ async def register(user_in: UserCreate):
     
     created_user = await db.users.find_one({"_id": new_user.inserted_id})
     created_user['id'] = str(created_user['_id'])
+    try:
+        from mailer import welcome_email
+        asyncio.create_task(welcome_email(dict(created_user)))
+    except Exception as e:
+        logger.error(f"welcome email failed: {e}")
     
     access_token = create_access_token(data={"sub": created_user['email'], "role": created_user['role']})
     
@@ -509,7 +612,9 @@ async def get_properties(
     properties = await cursor.to_list(length=limit)
     
     results = []
+    from ai_pricing import apply_public_price
     for p in properties:
+        await apply_public_price(p)
         p['id'] = str(p['_id'])
         del p['_id']
         results.append(p)
@@ -541,6 +646,21 @@ async def get_property(property_id: str, request: Request):
             prop.pop(k, None)
         if not prop.get('is_approved'):
             raise HTTPException(status_code=404, detail="Property not found")
+        from ai_pricing import apply_public_price
+        await apply_public_price(prop)
+    # Public host card for the listing page (name, photo, member since; no contact details).
+    try:
+        host = await db.users.find_one({"_id": ObjectId(prop.get('host_id'))}) if prop.get('host_id') else None
+    except Exception:
+        host = None
+    if host:
+        joined = host.get('created_at')
+        prop['host'] = {
+            "name": host.get('name') or 'Host',
+            "avatar_url": host.get('avatar_url'),
+            "joined_year": joined.year if isinstance(joined, datetime) else None,
+            "listings": await db.properties.count_documents({"host_id": prop.get('host_id'), "is_approved": True}),
+        }
     return prop
 
 @api_router.post("/properties", response_model=Property)
@@ -589,6 +709,16 @@ async def create_booking(booking: BookingCreate, current_user: User = Depends(ge
     if check_out.tzinfo is None:
         check_out = check_out.replace(tzinfo=timezone.utc)
         
+    day_use = booking_dict.get('booking_type') == 'day_use'
+    if day_use:
+        if not prop.get('day_use') or not prop.get('day_use_price'):
+            raise HTTPException(status_code=400, detail="This stay does not offer day use")
+        # A day-use slot holds that date (stored as one date step, so an overnight check-in that day clashes
+        # but a guest checking out that morning does not).
+        check_in = check_in.replace(hour=0, minute=0, second=0, microsecond=0)
+        check_out = check_in + timedelta(days=1)
+    else:
+        booking_dict['booking_type'] = 'night'
     nights = (check_out - check_in).days
     if nights < 1:
         raise HTTPException(status_code=400, detail="Minimum 1 night stay")
@@ -602,8 +732,15 @@ async def create_booking(booking: BookingCreate, current_user: User = Depends(ge
         
     from features import price_breakdown, get_pay_settings
     ps = await get_pay_settings()
-    booking_dict.update(price_breakdown(prop['price_per_night'], nights, ps.fee_pct, ps.commission_pct))
+    per_night = [float(prop['day_use_price'])] if day_use else await nightly_prices(prop, check_in.date(), nights)
+    nights_total = sum(per_night)
+    disc_pct = 0 if day_use else stay_discount_percent(prop, nights)
+    disc_amount = round(nights_total * disc_pct / 100, 2)
+    booking_dict.update(price_breakdown(nights_total - disc_amount, 1, ps.fee_pct, ps.commission_pct))
+    booking_dict.update(nights_total=round(nights_total, 2), discount_percent=disc_pct, discount_amount=disc_amount)
     booking_dict['payment_status'] = "unpaid"
+    if day_use:
+        booking_dict['day_use_hours'] = prop.get('day_use_hours') or "11:00-17:00"
     
     new_booking = await db.bookings.insert_one(booking_dict)
     created_booking = await db.bookings.find_one({"_id": new_booking.inserted_id})
@@ -697,9 +834,16 @@ async def accept_booking(booking_id: str, current_user: User = Depends(get_curre
         raise HTTPException(status_code=400, detail="Failed to accept booking")
     
     from features import notify
+    from auto_payouts import schedule_transfer
+    await schedule_transfer({**booking, "status": "confirmed"})
     prop = await db.properties.find_one(prop_query(str(booking.get('property_id'))))
     await notify(booking.get('guest_id'), "booking_confirmed", "Booking confirmed!",
-                 f"Your stay at {(prop or {}).get('title', 'the property')} is confirmed.", "/dashboard")
+                 f"Your stay at {(prop or {}).get('title', 'the property')} is confirmed.", "/dashboard", email=False)
+    try:
+        from mailer import booking_status_email
+        await booking_status_email(booking, "confirmed")
+    except Exception as e:
+        logger.error(f"accept email failed: {e}")
     return {"message": "Booking accepted successfully", "status": "confirmed"}
 
 @api_router.post("/bookings/{booking_id}/reject")
@@ -734,7 +878,12 @@ async def reject_booking(booking_id: str, current_user: User = Depends(get_curre
     msg = f"The host could not accept your request for {(prop or {}).get('title', 'the property')}."
     if refund.get('status') == 'processed':
         msg += f" Your full payment of ₹{refund['refund_amount']:,.0f} is being refunded."
-    await notify(booking.get('guest_id'), "booking_declined", "Booking request declined", msg, "/dashboard")
+    await notify(booking.get('guest_id'), "booking_declined", "Booking request declined", msg, "/dashboard", email=False)
+    try:
+        from mailer import booking_status_email
+        await booking_status_email(booking, "declined", msg)
+    except Exception as e:
+        logger.error(f"decline email failed: {e}")
     return {"message": "Booking rejected", "status": "rejected", "refund": refund}
 
 # ==================== CHAT/MESSAGING ENDPOINTS ====================
@@ -802,6 +951,51 @@ async def create_or_get_conversation(data: ConversationCreate, current_user: Use
     
     return conversation
 
+class InquiryCreate(BaseModel):
+    property_id: str
+
+
+@api_router.post("/conversations/inquiry")
+async def create_or_get_inquiry(data: InquiryCreate, current_user: User = Depends(get_current_user)):
+    """Chat with the host before booking (Airbnb "Message host"): one conversation per guest + listing."""
+    prop = await db.properties.find_one(prop_query(data.property_id))
+    if not prop:
+        raise HTTPException(status_code=404, detail="Listing not found")
+    user_id = str(current_user.id)
+    host_id = str(prop.get('host_id') or '')
+    if not host_id:
+        raise HTTPException(status_code=400, detail="This listing has no host to message")
+    if host_id == user_id:
+        raise HTTPException(status_code=400, detail="This is your own listing")
+    property_id = str(prop.get('id') or prop.get('_id'))
+    existing = await db.conversations.find_one({"property_id": property_id, "guest_id": user_id, "kind": "inquiry"})
+    if existing:
+        existing['id'] = existing.get('id') or str(existing['_id'])
+        existing.pop('_id', None)
+        return existing
+    host = await db.users.find_one({"$or": [{"id": host_id}, {"_id": oid(host_id)}]})
+    images = prop.get('images') or []
+    conversation = {
+        "id": str(uuid.uuid4()),
+        "kind": "inquiry",
+        "booking_id": None,
+        "property_id": property_id,
+        "property_name": prop.get('title', 'Property'),
+        "property_image": images[0] if images else None,
+        "host_id": host_id,
+        "host_name": (host or {}).get('name', 'Host'),
+        "guest_id": user_id,
+        "guest_name": current_user.name,
+        "last_message": None,
+        "last_message_time": None,
+        "unread_count": 0,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.conversations.insert_one(conversation)
+    conversation.pop('_id', None)
+    return conversation
+
+
 @api_router.get("/conversations")
 async def get_my_conversations(current_user: User = Depends(get_current_user)):
     """Get all conversations for the current user"""
@@ -863,15 +1057,32 @@ async def send_message(data: MessageCreate, current_user: User = Depends(get_cur
     user_id = str(current_user.id)
     if user_id != conv.get('host_id') and user_id != conv.get('guest_id') and current_user.role != 'super_admin':
         raise HTTPException(status_code=403, detail="Not authorized to send message")
+    from safety import blocked_between
+    other_id = conv.get('guest_id') if user_id == conv.get('host_id') else conv.get('host_id')
+    if current_user.role != 'super_admin' and await blocked_between(user_id, str(other_id)):
+        raise HTTPException(status_code=403, detail="You can't message this person because one of you has blocked the other.")
     
+    content = (data.content or "").strip()[:4000]
+    attachments = [u for u in (data.attachments or []) if isinstance(u, str) and "/api/uploads/" in u and len(u) < 500][:6]
+    if not content and not attachments:
+        raise HTTPException(status_code=400, detail="Message is empty")
+    reply_to = None
+    if data.reply_to:
+        ref = await db.messages.find_one({"id": data.reply_to, "conversation_id": conv.get('id') or str(conv['_id'])})
+        if ref:
+            reply_to = {"id": ref["id"], "sender_name": ref.get("sender_name"),
+                        "content": (ref.get("content") or ("📷 Photo" if ref.get("attachments") else ""))[:160]}
+    preview = content or ("📷 Photo" if len(attachments) == 1 else f"📷 {len(attachments)} photos")
     # Create message
     message = {
         "id": str(uuid.uuid4()),
         "conversation_id": conv.get('id') or str(conv['_id']),
         "sender_id": user_id,
         "sender_name": current_user.name,
-        "sender_role": current_user.role,
-        "content": data.content,
+        "sender_role": "host" if user_id == conv.get('host_id') else ("guest" if user_id == conv.get('guest_id') else current_user.role),
+        "content": content,
+        "attachments": attachments,
+        "reply_to": reply_to,
         "is_read": False,
         "created_at": datetime.now(timezone.utc).isoformat()
     }
@@ -884,15 +1095,21 @@ async def send_message(data: MessageCreate, current_user: User = Depends(get_cur
     
     from features import notify
     recipient = conv.get('guest_id') if user_id == conv.get('host_id') else conv.get('host_id')
-    await notify(recipient, "message", f"New message from {current_user.name}", data.content[:140],
-                 "/host/dashboard" if recipient == conv.get('host_id') else "/dashboard", email=False)
+    # Email at most once per 30 minutes per conversation, so a chat doesn't flood the inbox.
+    mail_key = f"msgmail:{conv.get('id') or conv.get('_id')}:{recipient}"
+    recent = await db.settings.find_one({"_id": mail_key})
+    send_mail_now = not recent or _to_utc(recent.get("at")) < datetime.now(timezone.utc) - timedelta(minutes=30)
+    if send_mail_now:
+        await db.settings.update_one({"_id": mail_key}, {"$set": {"at": datetime.now(timezone.utc)}}, upsert=True)
+    await notify(recipient, "message", f"New message from {current_user.name}", preview[:140],
+                 "/host/dashboard?tab=messages" if recipient == conv.get('host_id') else "/dashboard?view=messages", email=send_mail_now)
     
     # Update conversation's last message
     await db.conversations.update_one(
         {"$or": [{"id": conversation_id}, {"_id": oid(conversation_id) if len(conversation_id) == 24 else None}]},
         {
             "$set": {
-                "last_message": data.content[:100],  # Truncate for preview
+                "last_message": preview[:100],  # Truncate for preview
                 "last_message_time": datetime.now(timezone.utc).isoformat()
             }
         }
@@ -958,8 +1175,7 @@ async def mark_messages_read(conversation_id: str, current_user: User = Depends(
 # Admin
 @api_router.get("/admin/properties/pending", response_model=List[Property])
 async def get_pending_properties(current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "property_approval")
     
     cursor = db.properties.find({"is_approved": False})
     properties = await cursor.to_list(length=100)
@@ -977,8 +1193,7 @@ async def get_pending_properties(current_user: User = Depends(get_current_user))
 
 @api_router.post("/admin/properties/{property_id}/approve")
 async def approve_property(property_id: str, current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "property_approval")
     
     # Try to find property by UUID first (for properties created via /host/properties)
     result = await db.properties.update_one(
@@ -1008,8 +1223,7 @@ async def approve_property(property_id: str, current_user: User = Depends(get_cu
 
 @api_router.post("/admin/properties/{property_id}/reject")
 async def reject_property(property_id: str, current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "property_approval")
     
     # Try to find property by UUID first (for properties created via /host/properties)
     existing_property = await db.properties.find_one({"id": property_id})
@@ -1041,8 +1255,7 @@ async def reject_property(property_id: str, current_user: User = Depends(get_cur
 # Super Admin Stats
 @api_router.get("/admin/properties")
 async def get_admin_properties(status: str = "all", current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "property_approval")
     
     query = {}
     if status == "pending":
@@ -1065,8 +1278,7 @@ async def get_admin_properties(status: str = "all", current_user: User = Depends
 # Admin Host Management
 @api_router.get("/admin/hosts")
 async def get_admin_hosts(current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "host_management")
     
     hosts = await db.users.find({"role": "host"}).to_list(100)
     
@@ -1089,8 +1301,7 @@ async def get_admin_hosts(current_user: User = Depends(get_current_user)):
 
 @api_router.post("/admin/hosts/{host_id}/toggle-status")
 async def toggle_host_status(host_id: str, current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "host_management")
     
     host = await db.users.find_one({"_id": oid(host_id)})
     if not host:
@@ -1107,8 +1318,7 @@ async def toggle_host_status(host_id: str, current_user: User = Depends(get_curr
 # Admin Guest Management
 @api_router.get("/admin/guests")
 async def get_admin_guests(current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "guest_management")
     
     guests = await db.users.find({"role": "guest"}).to_list(100)
     
@@ -1131,8 +1341,7 @@ async def get_admin_guests(current_user: User = Depends(get_current_user)):
 
 @api_router.post("/admin/guests/{guest_id}/toggle-status")
 async def toggle_guest_status(guest_id: str, current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "guest_management")
     
     guest = await db.users.find_one({"_id": oid(guest_id)})
     if not guest:
@@ -1149,8 +1358,7 @@ async def toggle_guest_status(guest_id: str, current_user: User = Depends(get_cu
 # Admin Bookings Management
 @api_router.get("/admin/bookings")
 async def get_admin_bookings(current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "bookings")
     
     # Sort by check_in date ascending
     bookings = await db.bookings.find({}).sort("check_in", 1).to_list(100)
@@ -1209,6 +1417,9 @@ async def create_host_property(property_data: PropertyCreate, current_user: User
     from datetime import datetime, timezone
     
     property_dict = property_data.model_dump()
+    if property_dict.get('ai_pricing'):
+        from ai_pricing import _check_bounds
+        _check_bounds(property_dict.get('price_per_night') or 0, property_dict.get('ai_min_price'), property_dict.get('ai_max_price'))
     property_dict['host_id'] = str(current_user.id)
     property_dict['is_approved'] = False  # Requires admin approval
     property_dict['created_at'] = datetime.now(timezone.utc).isoformat()
@@ -1237,6 +1448,10 @@ async def update_host_property(property_id: str, property_data: PropertyCreate, 
     # Only overwrite the fields the client actually sent, so editing one part
     # of a listing does not reset the others (NOC, house rules, safety...)
     property_dict = property_data.model_dump(exclude_unset=True)
+    if property_dict.get('ai_pricing'):
+        from ai_pricing import _check_bounds
+        _check_bounds(property_dict.get('price_per_night') or existing_property.get('price_per_night') or 0,
+                      property_dict.get('ai_min_price'), property_dict.get('ai_max_price'))
     property_dict['updated_at'] = datetime.now(timezone.utc).isoformat()
     
     # Keep the original approval status and host_id
@@ -1343,6 +1558,9 @@ async def get_messages(partner_id: str, current_user: User = Depends(get_current
 @api_router.post("/chat/messages")
 async def send_message(message: MessageCreate, current_user: User = Depends(get_current_user)):
     from datetime import datetime, timezone
+    from safety import blocked_between
+    if await blocked_between(str(current_user.id), message.receiver_id):
+        raise HTTPException(status_code=403, detail="You can't message this person because one of you has blocked the other.")
     
     msg_doc = {
         "id": str(uuid.uuid4()),
@@ -1424,8 +1642,7 @@ async def get_user_disputes(current_user: User = Depends(get_current_user)):
 # Admin: Get all disputes
 @api_router.get("/admin/disputes")
 async def get_all_disputes(status: str = None, current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "disputes")
     
     query = {}
     if status:
@@ -1462,8 +1679,7 @@ async def get_all_disputes(status: str = None, current_user: User = Depends(get_
 # Admin: Update dispute status
 @api_router.put("/admin/disputes/{dispute_id}")
 async def update_dispute(dispute_id: str, status: str, resolution: str = None, current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "disputes")
     
     from datetime import datetime, timezone
     
@@ -1487,67 +1703,113 @@ async def update_dispute(dispute_id: str, status: str, resolution: str = None, c
 # ==================== SUB-ADMIN MANAGEMENT ====================
 
 class SubAdminCreate(BaseModel):
-    name: str
-    email: str
-    password: str
-    permissions: List[str]  # ["property_approval", "host_management", "guest_management", "payouts", "disputes"]
+    name: str = Field(min_length=2, max_length=80)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    permissions: List[str]
+
+
+class SubAdminUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=80)
+    permissions: Optional[List[str]] = None
+    is_active: Optional[bool] = None
+    password: Optional[str] = Field(default=None, min_length=8, max_length=128)  # empty = keep
+
+
+def _clean_perms(perms: List[str]) -> List[str]:
+    bad = [p for p in perms if p not in ADMIN_PERMISSIONS]
+    if bad:
+        raise HTTPException(status_code=400, detail=f"Unknown permission: {', '.join(bad)}")
+    out = list(dict.fromkeys(perms))
+    if not out:
+        raise HTTPException(status_code=400, detail="Pick at least one permission")
+    return out
+
+
+def _require_super_admin(user):
+    if user.role != "super_admin":
+        raise HTTPException(status_code=403, detail="Super Admin access required")
+
+
+def _sub_admin_query(admin_id: str) -> dict:
+    return {"role": "admin", "$or": [{"id": admin_id}, {"_id": oid(admin_id)}]}
+
+
+@api_router.get("/admin/permissions")
+async def admin_permissions(current_user: User = Depends(get_current_user)):
+    """The sections a sub-admin can be given, and what the signed-in admin has."""
+    if current_user.role not in ("super_admin", "admin"):
+        raise HTTPException(status_code=403, detail="Admin access required")
+    mine = list(ADMIN_PERMISSIONS) if current_user.role == "super_admin" else [p for p in (current_user.permissions or []) if p in ADMIN_PERMISSIONS]
+    return {"available": [{"id": k, "label": v} for k, v in ADMIN_PERMISSIONS.items()],
+            "mine": mine, "is_super_admin": current_user.role == "super_admin"}
+
 
 @api_router.get("/admin/sub-admins")
 async def get_sub_admins(current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Super Admin access required")
-    
-    sub_admins = await db.users.find({"role": "admin"}, {"_id": 0, "password": 0}).to_list(100)
-    return sub_admins
+    _require_super_admin(current_user)
+    out = []
+    async for u in db.users.find({"role": "admin"}, {"password": 0}).sort("created_at", -1):
+        u["id"] = u.get("id") or str(u["_id"])
+        u.pop("_id", None)
+        u["permissions"] = [p for p in (u.get("permissions") or []) if p in ADMIN_PERMISSIONS]
+        u["is_active"] = u.get("is_active", True) is not False
+        out.append(u)
+    return out
+
 
 @api_router.post("/admin/sub-admins")
 async def create_sub_admin(admin_data: SubAdminCreate, current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Super Admin access required")
-    
-    # Check if email exists
-    existing = await db.users.find_one({"email": admin_data.email})
-    if existing:
+    _require_super_admin(current_user)
+    email = admin_data.email.strip().lower()
+    if await db.users.find_one({"email": email}):
         raise HTTPException(status_code=400, detail="Email already registered")
-    
-    from datetime import datetime, timezone
-    
-    hashed_password = pwd_context.hash(admin_data.password)
-    
     sub_admin = {
         "id": str(uuid.uuid4()),
-        "name": admin_data.name,
-        "email": admin_data.email,
-        "password": hashed_password,
+        "name": admin_data.name.strip(),
+        "email": email,
+        "password": pwd_context.hash(admin_data.password),
         "role": "admin",
-        "permissions": admin_data.permissions,
+        "permissions": _clean_perms(admin_data.permissions),
         "is_active": True,
         "created_at": datetime.now(timezone.utc).isoformat(),
-        "created_by": str(current_user.id)
+        "created_by": str(current_user.id),
     }
-    
     await db.users.insert_one(sub_admin)
-    
     return {"message": "Sub-admin created successfully", "id": sub_admin["id"]}
+
+
+@api_router.put("/admin/sub-admins/{admin_id}")
+async def update_sub_admin(admin_id: str, data: SubAdminUpdate, current_user: User = Depends(get_current_user)):
+    _require_super_admin(current_user)
+    upd: dict = {"updated_at": datetime.now(timezone.utc).isoformat()}
+    if data.name is not None:
+        upd["name"] = data.name.strip()
+    if data.permissions is not None:
+        upd["permissions"] = _clean_perms(data.permissions)
+    if data.is_active is not None:
+        upd["is_active"] = data.is_active
+    if data.password:
+        upd["password"] = pwd_context.hash(data.password)
+    r = await db.users.update_one(_sub_admin_query(admin_id), {"$set": upd})
+    if r.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Sub-admin not found")
+    return {"message": "Sub-admin updated"}
+
 
 @api_router.delete("/admin/sub-admins/{admin_id}")
 async def delete_sub_admin(admin_id: str, current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Super Admin access required")
-    
-    result = await db.users.delete_one({"id": admin_id, "role": "admin"})
-    
+    _require_super_admin(current_user)
+    result = await db.users.delete_one(_sub_admin_query(admin_id))
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Sub-admin not found")
-    
     return {"message": "Sub-admin deleted"}
 
 # ==================== REPORTS & ANALYTICS ====================
 
 @api_router.get("/admin/reports/overview")
 async def get_reports_overview(current_user: User = Depends(get_current_user)):
-    if current_user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
+    require_perm(current_user, "reports")
     
     from datetime import datetime, timezone, timedelta
     
@@ -1767,39 +2029,46 @@ async def get_blocked_dates(property_id: str, current_user: User = Depends(get_c
     return blocked
 
 @api_router.get("/properties/{property_id}/availability")
-async def get_property_availability(property_id: str):
-    """Get availability for a property (blocked dates from bookings + OTA sync)"""
-    blocked_dates = []
-    
-    # Get confirmed bookings
-    bookings = await db.bookings.find(
-        {"property_id": property_id, "status": {"$in": ["confirmed", "pending"]}},
-        {"_id": 0, "check_in": 1, "check_out": 1, "status": 1}
-    ).to_list(1000)
-    
-    for b in bookings:
-        blocked_dates.append({
-            "start_date": b.get("check_in"),
-            "end_date": b.get("check_out"),
-            "source": "booking",
-            "status": b.get("status")
-        })
-    
-    # Get OTA blocked dates
-    ota_blocked = await db.blocked_dates.find(
-        {"property_id": property_id},
-        {"_id": 0}
-    ).to_list(1000)
-    
-    for b in ota_blocked:
-        blocked_dates.append({
-            "start_date": b.get("start_date"),
-            "end_date": b.get("end_date"),
-            "source": b.get("source", "ota"),
-            "summary": b.get("summary")
-        })
-    
-    return blocked_dates
+async def get_property_availability(property_id: str, days: int = 400):
+    """Nights a guest cannot book (booked, held for payment, blocked by the host or another site).
+    Same rules as the booking check. No guest names or sources are shown."""
+    prop = await db.properties.find_one(prop_query(property_id))
+    if not prop:
+        raise HTTPException(status_code=404, detail="Property not found")
+    pid = str(prop["_id"])
+    hold_from = datetime.now(timezone.utc) - timedelta(minutes=30)
+    ranges = []
+    async for b in db.bookings.find({"property_id": pid, "status": {"$in": ["pending", "confirmed"]}}):
+        if b.get("payment_status") == "unpaid" and b.get("status") == "pending":
+            created = _to_utc(b.get("created_at"))
+            if not (created and created > hold_from):
+                continue
+        ranges.append((b.get("check_in"), b.get("check_out")))
+    async for b in db.blocked_dates.find({"property_id": {"$in": [pid, property_id]}}):
+        ranges.append((b.get("start_date"), b.get("end_date")))
+    today = datetime.now(timezone.utc).date()
+    last = today + timedelta(days=max(30, min(days, 730)))
+    nights = set()
+    for start, end in ranges:
+        start, end = _to_utc(start), _to_utc(end)
+        if not (start and end):
+            continue
+        d = max(start.date(), today)
+        while d < end.date() and d <= last:
+            nights.add(d.isoformat())
+            d += timedelta(days=1)
+    custom = await price_overrides(prop, today, last)
+    from ai_pricing import ai_prices, is_on as ai_is_on
+    if ai_is_on(prop):
+        # GoBnB AI Pricing: every night has its own price (host's own date prices still win)
+        smart = await ai_prices(prop, today, min(last, today + timedelta(days=400)) + timedelta(days=1))
+        custom = {**{k: v["price"] for k, v in smart.items()}, **custom}
+        return {"unavailable": sorted(nights), "today": today.isoformat(), "prices": custom, "ai_pricing": True,
+                "weekend_price": None, "price": custom.get(today.isoformat(), prop.get("price_per_night")),
+                "weekly_discount": prop.get("weekly_discount") or 0, "monthly_discount": prop.get("monthly_discount") or 0}
+    return {"unavailable": sorted(nights), "today": today.isoformat(), "prices": custom,
+            "weekend_price": prop.get("weekend_price") or None, "price": prop.get("price_per_night"),
+            "weekly_discount": prop.get("weekly_discount") or 0, "monthly_discount": prop.get("monthly_discount") or 0}
 
 # --- WebSocket Chat Endpoint ---
 @app.websocket("/ws/chat/{token}")
@@ -1827,6 +2096,11 @@ async def websocket_chat(websocket: WebSocket, token: str):
                     conversation = await db.conversations.find_one({"id": data.get("conversation_id")})
                     content = (data.get("content") or "").strip()
                     if not conversation or user_id not in (conversation.get("host_id"), conversation.get("guest_id")) or not content:
+                        continue
+                    from safety import blocked_between
+                    _other = conversation.get("guest_id") if user_id == conversation.get("host_id") else conversation.get("host_id")
+                    if await blocked_between(user_id, str(_other)):
+                        await websocket.send_json({"type": "error", "detail": "You can't message this person because one of you has blocked the other."})
                         continue
                     # Save message to database
                     message_doc = {
@@ -1906,6 +2180,59 @@ async def websocket_chat(websocket: WebSocket, token: str):
 
 from features import router as features_router  # noqa: E402
 app.include_router(features_router)
+from otp_login import router as otp_router  # noqa: E402
+app.include_router(otp_router)
+from host_tools import router as host_tools_router, start_host_jobs  # noqa: E402
+app.include_router(host_tools_router)
+from engagement import router as engagement_router, start_engagement_jobs  # noqa: E402
+app.include_router(engagement_router)
+from mailer import router as mailer_router  # noqa: E402
+app.include_router(mailer_router)
+from host_calendar import build_router as _calendar_router, nightly_prices, price_overrides, stay_discount_percent  # noqa: E402
+app.include_router(_calendar_router(get_current_user, prop_query))
+from demo_listings import build_router as _demo_router, seed_demo_once  # noqa: E402
+app.include_router(_demo_router(get_current_user, lambda: db))
+from growth import router as growth_router  # noqa: E402
+app.include_router(growth_router)
+from discovery import router as discovery_router  # noqa: E402
+app.include_router(discovery_router)
+from auto_payouts import router as auto_payouts_router  # noqa: E402
+app.include_router(auto_payouts_router)
+from brand import router as brand_router, warm_logo_copy  # noqa: E402
+app.include_router(brand_router)
+from auto_payouts import start_payout_jobs  # noqa: E402
+from safety import router as safety_router  # noqa: E402
+app.include_router(safety_router)
+from perks import router as perks_router, seed_coupons_once  # noqa: E402
+app.include_router(perks_router)
+from explore import router as explore_router  # noqa: E402
+app.include_router(explore_router)
+from geo import router as geo_router  # noqa: E402
+app.include_router(geo_router)
+from messaging import router as messaging_router  # noqa: E402
+app.include_router(messaging_router)
+from stay_extras import router as stay_extras_router, start_extra_jobs  # noqa: E402
+app.include_router(stay_extras_router)
+from booking_changes import router as booking_changes_router  # noqa: E402
+app.include_router(booking_changes_router)
+from trip_assistant import router as trip_assistant_router  # noqa: E402
+app.include_router(trip_assistant_router)
+from push import router as push_router  # noqa: E402
+app.include_router(push_router)
+from trip_extras import router as trip_extras_router, start_trip_jobs  # noqa: E402
+app.include_router(trip_extras_router)
+from ai_pricing import router as ai_pricing_router  # noqa: E402
+app.include_router(ai_pricing_router)
+
+
+@app.on_event("startup")
+async def _brand_and_payout_jobs():
+    asyncio.create_task(warm_logo_copy())
+    await start_payout_jobs()
+    try:
+        await seed_coupons_once()  # launch offers (Admin > Offers & rewards can change them)
+    except Exception as e:
+        logger.warning(f"coupons seed: {e}")
 app.include_router(api_router)
 
 async def _complete_finished_stays_loop():
@@ -1924,6 +2251,27 @@ async def _complete_finished_stays_loop():
 @app.on_event("startup")
 async def start_background_jobs():
     asyncio.create_task(_complete_finished_stays_loop())
+    await start_host_jobs()
+    await start_engagement_jobs()
+    # GoBnB promise: 0% host commission. Move an old saved 15% default to 0 once.
+    try:
+        row = await db.settings.find_one({"_id": "payments"}) or {}
+        if not row.get("zero_commission_applied"):
+            await db.settings.update_one({"_id": "payments"}, {"$set": {"host_commission_percent": 0, "zero_commission_applied": True}}, upsert=True)
+    except Exception as e:
+        logger.warning(f"commission migration: {e}")
+    # Sample listings so a new site is not empty (removable in Admin > System Settings).
+    try:
+        await seed_demo_once(db)
+    except Exception as e:
+        logger.warning(f"demo listings: {e}")
+    await start_extra_jobs()  # after the sample listings exist (they get stay tags once)
+    start_trip_jobs()
+    try:
+        from demo_listings import seed_demo_reviews_once
+        await seed_demo_reviews_once(db)
+    except Exception as e:
+        logger.warning(f"demo reviews: {e}")
 
 @app.on_event("startup")
 async def create_indexes():

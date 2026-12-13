@@ -14,6 +14,7 @@ import { CompactSearch } from '../components/search/SmartSearch';
 import { ResultsHeader, NearbyHint } from '../components/search/ResultsBits';
 import FiltersDialog from '../components/features/FiltersDialog';
 import NotificationBell from '../components/features/NotificationBell';
+import MessagesNavLink from '../components/chat/MessagesNavLink';
 import { SlidersHorizontal, TicketPercent } from 'lucide-react';
 import { LOGO_URL } from '../lib/brand';
 import ListingCard from '../components/features/ListingCard';
@@ -81,6 +82,7 @@ const LandingPage = () => {
                             {!(user && ['host', 'super_admin'].includes(user.role)) && <HostButton className="hidden lg:inline-flex" />}
                             {user && user.role === 'host' && <Link to="/host/dashboard" className="hidden lg:block text-sm font-semibold hover:bg-stone-100 px-4 py-2 rounded-full">Switch to hosting</Link>}
                             {!user && <Link to="/login" className="hidden md:block text-sm font-semibold hover:bg-stone-100 px-4 py-2 rounded-full" data-testid="header-login">Log in</Link>}
+                            <MessagesNavLink className="hidden md:inline-flex" />
                             {user && <NotificationBell />}
                             <Link 
                                 to={user ? (user.role === 'host' ? '/host/dashboard' : ['super_admin', 'admin'].includes(user.role) ? '/super-admin' : '/dashboard') : '/login'}

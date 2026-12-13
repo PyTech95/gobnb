@@ -27,7 +27,7 @@ import HostProperties from './host/HostProperties';
 import HostCalendarPricing from './host/HostCalendarPricing';
 import HostEarnings from './host/HostEarnings';
 import HostRefundPolicy from './host/HostRefundPolicy';
-import EnhancedChat from './host/EnhancedChat';
+import Inbox from '../components/chat/Inbox';
 import HostReviews from './host/HostReviews';
 import HostSettings from './host/HostSettings';
 import HostHelp from './host/HostHelp';
@@ -150,7 +150,7 @@ const NewHostDashboard = () => {
             case 'ota-sync': return <OTASync />;
             case 'earnings': return <HostEarnings onViewPayout={handleViewPayout} />;
             case 'refund-policy': return <HostRefundPolicy />;
-            case 'chat': return <EnhancedChat conversation={selectedBooking} onBack={() => setActiveModule('home')} />;
+            case 'chat': return <div className="p-4 md:p-6 h-[calc(100vh-4rem)]"><Inbox role="host" title="Inbox" openBookingId={selectedBooking?.id || selectedBooking?._id || null} /></div>;
             case 'reviews': return <HostReviews />;
             case 'settings': return <HostSettings />;
             case 'help': return <HostHelp />;

@@ -641,6 +641,7 @@ class ReviewIn(BaseModel):
     accuracy: Optional[int] = Field(default=None, ge=1, le=5)
     location: Optional[int] = Field(default=None, ge=1, le=5)
     value: Optional[int] = Field(default=None, ge=1, le=5)
+    photos: Optional[List[str]] = None  # up to 6 photo URLs from POST /api/uploads
 
 
 class ReplyIn(BaseModel):
@@ -677,7 +678,8 @@ async def create_review(data: ReviewIn, current_user: User = Depends(get_current
         "guest_id": str(current_user.id),
         "guest_name": current_user.name,
         "guest_avatar": current_user.avatar_url,
-        **data.model_dump(exclude={"booking_id"}),
+        **data.model_dump(exclude={"booking_id", "photos"}),
+        "photos": [u for u in (data.photos or []) if isinstance(u, str) and "/api/uploads/" in u and len(u) < 500][:6],
         "host_reply": None,
         "created_at": now_utc().isoformat(),
     }
@@ -706,7 +708,8 @@ async def property_reviews(property_id: str, limit: int = 50, viewer=Depends(opt
     for c in ("cleanliness", "accuracy", "location", "value"):
         vals = [r[c] for r in items if r.get(c)]
         cats[c] = round(sum(vals) / len(vals), 1) if vals else None
-    return {"average": avg, "count": n, "categories": cats, "items": items}
+    photos = [{"url": u, "review_id": r.get("id"), "guest_name": r.get("guest_name")} for r in items for u in (r.get("photos") or [])][:30]
+    return {"average": avg, "count": n, "categories": cats, "items": items, "photos": photos}
 
 
 @router.get("/host/reviews")

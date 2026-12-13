@@ -16,6 +16,7 @@ import PropertyDetails from './pages/PropertyDetails';
 import HostLandingPage from './pages/HostLandingPage';
 import Navbar from './components/Navbar';
 import useReferralClaim from './hooks/useReferralClaim';
+import SharedWishlist from './pages/SharedWishlist';
 import Footer from './components/Footer';
 
 // Mobile Pages
@@ -158,6 +159,7 @@ function AppRoutes() {
       {/* City pages (SEO), compare saved places, booking invoice: same on phone and desktop */}
       <Route path="/stays/:city" element={<CityPage />} />
       <Route path="/compare" element={<ComparePage />} />
+      <Route path="/saved/:token" element={<SharedWishlist />} />
       <Route path="/offers" element={<OffersPage />} />
       <Route path="/invoice/:bookingId" element={<ProtectedRoute allowedRoles={['guest', 'host', 'admin', 'super_admin']}><InvoicePage /></ProtectedRoute>} />
 

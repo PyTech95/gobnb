@@ -265,3 +265,38 @@ async def claim_referral(data: ClaimIn, current_user: User = Depends(get_current
     await notify(str(inviter["_id"]), "referral", f"{current_user.name} joined with your code 🎉",
                  f"You'll get {REFERRAL_INVITER_COINS} GoCoins when they make their first booking.", "/dashboard?view=rewards", email=False)
     return {"ok": True, "coins": REFERRAL_NEW_USER_COINS, "inviter": inviter.get("name")}
+
+
+# ------------------------------------------------------------------ share a wishlist
+
+@router.post("/wishlist-share")
+async def share_wishlist(current_user: User = Depends(get_current_user)):
+    """A private link anyone can open to see this user's saved stays (plan a trip with friends / family)."""
+    u = await db.users.find_one({"_id": oid(str(current_user.id))}, {"wishlist_share_token": 1})
+    token = (u or {}).get("wishlist_share_token")
+    if not token:
+        token = secrets.token_urlsafe(9)
+        await db.users.update_one({"_id": oid(str(current_user.id))}, {"$set": {"wishlist_share_token": token}})
+    return {"token": token, "path": f"/saved/{token}"}
+
+
+@router.get("/wishlists/shared/{token}")
+async def shared_wishlist(token: str):
+    if len(token) < 8:
+        raise HTTPException(status_code=404, detail="This list is not available")
+    owner = await db.users.find_one({"wishlist_share_token": token}, {"name": 1})
+    if not owner:
+        raise HTTPException(status_code=404, detail="This list is not available")
+    from features import clean
+    from ai_pricing import apply_public_price
+    rows = await db.wishlists.find({"user_id": str(owner["_id"])}).sort("created_at", -1).to_list(200)
+    out = []
+    for w in rows:
+        p = await db.properties.find_one(prop_query(w["property_id"]))
+        if p and p.get("is_approved"):
+            await apply_public_price(p)
+            p["id"] = str(p["_id"])
+            out.append(clean(p))
+    await decorate_results(out)
+    first = (owner.get("name") or "A friend").split()[0]
+    return {"owner": first, "items": out}

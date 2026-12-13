@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 import { API } from '../../lib/config';
+import DateChangeRequests from '../../components/host/DateChangeRequests';
 
 
 const HostReservations = ({ onViewBooking, onMessageGuest, onCallGuest }) => {
@@ -286,6 +287,7 @@ const HostReservations = ({ onViewBooking, onMessageGuest, onCallGuest }) => {
 
     return (
         <div className="p-6">
+            <DateChangeRequests onChanged={fetchReservations} className="mb-6" />
             <Tabs value={activeTab} onValueChange={(v) => { tabChosen.current = true; setActiveTab(v); }} className="w-full">
                 <TabsList className="w-full justify-start mb-6 bg-stone-100 p-1 rounded-lg h-auto flex-wrap">
                     <TabsTrigger 

@@ -13,6 +13,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import { API } from '../../lib/config';
+import DateChangeRequests from '../../components/host/DateChangeRequests';
 
 
 const HostBookings = () => {
@@ -137,6 +138,7 @@ const HostBookings = () => {
 
     return (
         <div className="p-4 space-y-4">
+            <DateChangeRequests onChanged={fetchBookings} />
             {/* Stats Row */}
             <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
                 {[

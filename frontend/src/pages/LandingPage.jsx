@@ -20,6 +20,7 @@ import { LOGO_URL } from '../lib/brand';
 import ListingCard from '../components/features/ListingCard';
 import SearchMap from '../components/map/SearchMap';
 import QuickFilterChips from '../components/search/QuickFilterChips';
+import TotalPriceToggle from '../components/search/TotalPriceToggle';
 import { Map as MapIcon, LayoutGrid } from 'lucide-react';
 import { HomeHero, PopularDestinations, TrustStrip, HostCta, HostButton, HostStrip } from '../components/home/HomeSections';
 import { openSupport } from '../components/SupportWidget';
@@ -153,7 +154,10 @@ const LandingPage = () => {
                     <ResultsHeader count={properties.length} params={params} correctedTo={correctedTo}
                         onSort={(sort) => update({ filters: { ...params.filters, sort } })} onClear={clearAll} />
                 )}
-                <QuickFilterChips filters={params.filters} onChange={(f) => update({ filters: f })} className="mb-6" />
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+                    <QuickFilterChips filters={params.filters} onChange={(f) => update({ filters: f })} className="min-w-0 flex-1" />
+                    <TotalPriceToggle className="shrink-0" />
+                </div>
                 {/* Property Grid - Airbnb Style */}
                 {loading ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-6">

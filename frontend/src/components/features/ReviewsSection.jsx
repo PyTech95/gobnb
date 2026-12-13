@@ -27,6 +27,7 @@ export default function ReviewsSection({ propertyId, onSummary }) {
   const [showAll, setShowAll] = useState(false);
   const [topic, setTopic] = useState('');
   const [q, setQ] = useState('');
+  const [zoom, setZoom] = useState(null);
 
   useEffect(() => {
     api.get(`/properties/${propertyId}/reviews`).then((r) => { setData(r.data); onSummary && onSummary(r.data); }).catch(() => setData({ count: 0, items: [] }));
@@ -92,6 +93,23 @@ export default function ReviewsSection({ propertyId, onSummary }) {
         </div>
       </div>
 
+      {data.photos?.length > 0 && (
+        <div className="mb-6" data-testid="guest-photos">
+          <p className="text-sm font-semibold text-stone-800 mb-2">📸 Guest photos · {data.photos.length}</p>
+          <div className="flex gap-2 overflow-x-auto no-scrollbar">
+            {data.photos.map((p) => (
+              <button type="button" key={p.url} onClick={() => setZoom(p.url)} className="shrink-0 !min-h-0">
+                <img src={p.url} alt={`Photo by ${p.guest_name || 'a guest'}`} className="h-28 w-28 rounded-2xl object-cover bg-stone-100" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {zoom && (
+        <div className="fixed inset-0 z-[120] bg-black/90 flex items-center justify-center p-4" onClick={() => setZoom(null)} data-testid="review-photo-zoom">
+          <img src={zoom} alt="" className="max-h-full max-w-full rounded-lg object-contain" />
+        </div>
+      )}
       {topics.length > 0 && (
         <div className="mb-5" data-testid="review-topics">
           <p className="text-sm font-semibold text-stone-800 mb-2 flex items-center gap-1.5"><Sparkles className="h-4 w-4 text-primary" />{t('What guests mention')}</p>
@@ -130,6 +148,13 @@ export default function ReviewsSection({ propertyId, onSummary }) {
             </div>
             <Stars value={r.rating} size={12} />
             <p className="text-stone-700 mt-1 whitespace-pre-line">{r.comment}</p>
+            {r.photos?.length > 0 && (
+              <div className="mt-2 flex gap-2 flex-wrap" data-testid="review-photos">
+                {r.photos.map((u) => (
+                  <button type="button" key={u} onClick={() => setZoom(u)} className="!min-h-0"><img src={u} alt="Guest photo" className="h-20 w-20 rounded-xl object-cover bg-stone-100" /></button>
+                ))}
+              </div>
+            )}
             {!r.is_demo && <ReportDialog targetType="review" targetId={r.id} className="mt-1" />}
             {r.host_reply && (
               <div className="mt-2 ml-3 border-l-2 border-stone-200 pl-3 text-sm text-stone-600">

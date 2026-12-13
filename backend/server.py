@@ -428,11 +428,12 @@ def _to_utc(value):
         value = value.replace(tzinfo=timezone.utc)
     return value if isinstance(value, datetime) else None
 
-async def _has_date_conflict(property_id: str, check_in: datetime, check_out: datetime) -> bool:
-    """True if the dates overlap an active booking or an OTA-blocked range."""
-    existing = await db.bookings.find(
-        {"property_id": property_id, "status": {"$in": ["pending", "confirmed"]}}
-    ).to_list(2000)
+async def _has_date_conflict(property_id: str, check_in: datetime, check_out: datetime, exclude_id=None) -> bool:
+    """True if the dates overlap an active booking or an OTA-blocked range (optionally ignoring one booking)."""
+    q = {"property_id": property_id, "status": {"$in": ["pending", "confirmed"]}}
+    if exclude_id is not None:
+        q["_id"] = {"$ne": exclude_id}
+    existing = await db.bookings.find(q).to_list(2000)
     blocked = await db.blocked_dates.find({"property_id": property_id}).to_list(2000)
     hold_from = datetime.now(timezone.utc) - timedelta(minutes=30)
     def holds_dates(b):
@@ -2185,6 +2186,8 @@ from messaging import router as messaging_router  # noqa: E402
 app.include_router(messaging_router)
 from stay_extras import router as stay_extras_router, start_extra_jobs  # noqa: E402
 app.include_router(stay_extras_router)
+from booking_changes import router as booking_changes_router  # noqa: E402
+app.include_router(booking_changes_router)
 from ai_pricing import router as ai_pricing_router  # noqa: E402
 app.include_router(ai_pricing_router)
 

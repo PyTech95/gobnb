@@ -12,6 +12,7 @@ import usePropertySearch, { EMPTY_FILTERS } from '../../hooks/usePropertySearch'
 import ListingCard from '../../components/features/ListingCard';
 import SearchMap from '../../components/map/SearchMap';
 import QuickFilterChips from '../../components/search/QuickFilterChips';
+import TotalPriceToggle from '../../components/search/TotalPriceToggle';
 import { Map as MapIcon } from 'lucide-react';
 import FiltersDialog from '../../components/features/FiltersDialog';
 import NotificationBell from '../../components/features/NotificationBell';
@@ -136,6 +137,7 @@ const MobileLanding = () => {
                     </>
                 )}
                 <QuickFilterChips filters={params.filters} onChange={(f) => update({ filters: f })} className="-mx-4 px-4 mb-4" />
+                {hasSearch && <TotalPriceToggle className="w-full justify-between mb-4" />}
                 {loading ? (
                     <div className="space-y-6">
                         {[1, 2, 3].map(i => (

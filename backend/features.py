@@ -230,6 +230,11 @@ async def notify(user_id: str, type_: str, title: str, body: str = "", link: str
         await ws_manager.send_personal_message({"type": "notification", "notification": note}, str(user_id))
     except Exception:
         pass
+    try:  # phone / browser pop-up (push.py); never blocks or breaks the request
+        from push import push_in_background
+        push_in_background(str(user_id), type_, title, body, link)
+    except Exception:
+        pass
     if email:
         user = await db.users.find_one({"_id": oid(user_id)})
         if user and user.get("is_active", True) and not user.get("deleted"):

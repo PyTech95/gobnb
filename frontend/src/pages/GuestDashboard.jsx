@@ -33,6 +33,7 @@ import ChangeDatesDialog from '../components/features/ChangeDatesDialog';
 import ReviewDialog from '../components/features/ReviewDialog';
 import NotificationBell from '../components/features/NotificationBell';
 import AccountSettings from '../components/features/AccountSettings';
+import NotificationSettings from '../components/features/NotificationSettings';
 import PropertyGridCard from '../components/features/PropertyGridCard';
 import ArrivalGuide from '../components/features/ArrivalGuide';
 import { GuestBottomNav } from '../components/MobileAppLayout';
@@ -389,6 +390,7 @@ const GuestDashboard = () => {
                     <div>
                         <h1 className="text-2xl md:text-3xl font-bold text-stone-900 mb-6">Account</h1>
                         <AccountSettings />
+                        <NotificationSettings />
                         {isPhone && (
                             <div className="mt-6 space-y-3">
                                 <Button onClick={() => openSupport()} variant="outline" className="w-full h-12" data-testid="account-help">

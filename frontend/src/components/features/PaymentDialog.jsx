@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { PushPrompt } from './NotificationSettings';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -193,9 +194,10 @@ export default function PaymentDialog({
                 <div className="mt-6 rounded-2xl border border-stone-200 p-4 text-left text-sm space-y-1">
                   <p className="font-semibold text-stone-900 truncate">{propertyTitle}</p>
                   <p className="text-stone-600">{dayLabel(checkIn)} → {dayLabel(checkOut)} · {guests} guest{guests > 1 ? 's' : ''}</p>
-                  <p className="text-stone-600">Paid {formatINR(payTotal)}</p>
+                  <p className="text-stone-600">Paid {formatINR(plan === 'part' && order?.amount ? order.amount / 100 : payTotal)}{plan === 'part' && order?.amount ? ` · ${formatINR(payTotal - order.amount / 100)} at the property` : ''}</p>
                 </div>
               )}
+              <PushPrompt className="mt-4" text={confirmed ? 'Get trip reminders on this device' : 'Notify me when the host confirms'} />
             </div>
           ) : (
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">

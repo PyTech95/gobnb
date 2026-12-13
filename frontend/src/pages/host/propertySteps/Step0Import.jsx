@@ -80,7 +80,9 @@ function SceneMock({ kind }) {
 }
 
 export function OtaExplainer({ open, onOpenChange }) {
-    const videoUrl = process.env.REACT_APP_OTA_VIDEO_URL;
+    // Recorded walkthrough (public/videos/ota-import.mp4, ~1 min, Hindi + English captions).
+    // REACT_APP_OTA_VIDEO_URL can point to another video (YouTube/Vimeo embed or .mp4).
+    const videoUrl = process.env.REACT_APP_OTA_VIDEO_URL || `${process.env.PUBLIC_URL || ''}/videos/ota-import.mp4`;
     const [i, setI] = useState(0);
     const [playing, setPlaying] = useState(true);
     useEffect(() => { if (open) { setI(0); setPlaying(true); track('ota_video_open'); } }, [open]);
@@ -98,7 +100,12 @@ export function OtaExplainer({ open, onOpenChange }) {
                 {videoUrl ? (
                     /youtube|youtu\.be|vimeo/.test(videoUrl)
                         ? <iframe title="How to import your listing" src={videoUrl} className="w-full aspect-video" allow="autoplay; fullscreen" allowFullScreen />
-                        : <video src={videoUrl} className="w-full aspect-video bg-black" controls autoPlay playsInline />
+                        : (
+                            <div className="relative bg-black">
+                                <video src={videoUrl} poster={`${process.env.PUBLIC_URL || ''}/videos/ota-import-poster.jpg`} className="w-full aspect-video bg-black" controls autoPlay playsInline muted data-testid="ota-video" />
+                                <button onClick={() => onOpenChange(false)} className="absolute right-2 top-2 h-9 w-9 rounded-full bg-black/60 text-white flex items-center justify-center" aria-label="Close"><X className="h-4 w-4" /></button>
+                            </div>
+                        )
                 ) : (
                     <div className="relative bg-gradient-to-br from-stone-900 via-stone-800 to-orange-900 text-white">
                         <div className="aspect-video flex flex-col md:flex-row items-center justify-center gap-6 p-6 md:p-10">

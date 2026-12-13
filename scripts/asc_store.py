@@ -49,6 +49,10 @@ For hosts: 0% commission
 • Switch between guest and host mode in the same app
 
 Need help? Write to support@gobnb.co.in or visit https://gobnb.co.in"""
+WHATS_NEW = ("New in this version: message a host before you book, photo reviews, change your trip dates, "
+             "pay at the property, day-use stays, an AI trip planner, booking reminders and notifications, "
+             "plus faster search and many fixes.")
+
 REVIEW_NOTES = (
     "PURPOSE: GoBnB is a marketplace for short stays in India (homestays, villas, hotels). Travellers find and book "
     "verified stays and chat with the host; owners list for free and manage bookings, calendar and earnings.\n"
@@ -112,14 +116,14 @@ def main():
     api("PATCH", f"/v1/apps/{app_id}", {"data": {"type": "apps", "id": app_id, "attributes": {
         "contentRightsDeclaration": "USES_THIRD_PARTY_CONTENT"}}}, ok_errors=(409,))
 
-    step("App info: category, subtitle, privacy policy")
+    step("App info: category, subtitle, privacy policy (409 = locked while live or in review; skipped)")
     infos = api("GET", f"/v1/apps/{app_id}/appInfos")["data"]
     info = next((i for i in infos if i["attributes"].get("appStoreState") not in ("READY_FOR_SALE", "REPLACED_WITH_NEW_INFO")), infos[0])
     api("PATCH", f"/v1/appInfos/{info['id']}", {"data": {"type": "appInfos", "id": info["id"], "relationships": {
-        "primaryCategory": {"data": {"type": "appCategories", "id": "TRAVEL"}}}}})
+        "primaryCategory": {"data": {"type": "appCategories", "id": "TRAVEL"}}}}}, ok_errors=(409,))
     for loc in api("GET", f"/v1/appInfos/{info['id']}/appInfoLocalizations")["data"]:
         api("PATCH", f"/v1/appInfoLocalizations/{loc['id']}", {"data": {"type": "appInfoLocalizations", "id": loc["id"], "attributes": {
-            "subtitle": SUBTITLE, "privacyPolicyUrl": "https://gobnb.co.in/privacy"}}})
+            "subtitle": SUBTITLE, "privacyPolicyUrl": "https://gobnb.co.in/privacy"}}}, ok_errors=(409,))
         print("  localization", loc["attributes"]["locale"], "updated")
 
     step("Age rating")
@@ -137,7 +141,10 @@ def main():
         api("PATCH", f"/v1/ageRatingDeclarations/{ar['id']}", {"data": {"type": "ageRatingDeclarations", "id": ar["id"], "attributes": attrs}})
         print("  set", sorted(attrs))
     except Exception as e:  # new questions appear over time; report and carry on
-        problems.append(f"age rating: {e}")
+        if str(e).startswith("409"):  # locked while the current app info is live; it was set before
+            print("  age rating locked (409), keeping the current answers")
+        else:
+            problems.append(f"age rating: {e}")
 
     step("Version " + args.version)
     versions = api("GET", f"/v1/apps/{app_id}/appStoreVersions?filter[platform]=IOS")["data"]
@@ -154,11 +161,16 @@ def main():
     vid = ver["id"]
     print("  version id", vid, ver["attributes"]["appStoreState"])
 
+    # An update to an app that is already on the App Store must say what's new.
+    released = any(v["attributes"]["appStoreState"] in ("READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION")
+                   for v in versions if v["id"] != vid)
     locs = api("GET", f"/v1/appStoreVersions/{vid}/appStoreVersionLocalizations")["data"]
     for loc in locs:
-        api("PATCH", f"/v1/appStoreVersionLocalizations/{loc['id']}", {"data": {"type": "appStoreVersionLocalizations", "id": loc["id"], "attributes": {
-            "description": DESCRIPTION, "keywords": KEYWORDS, "promotionalText": PROMO,
-            "supportUrl": "https://gobnb.co.in/terms", "marketingUrl": "https://gobnb.co.in"}}})
+        text = {"description": DESCRIPTION, "keywords": KEYWORDS, "promotionalText": PROMO,
+                "supportUrl": "https://gobnb.co.in/terms", "marketingUrl": "https://gobnb.co.in"}
+        if released:
+            text["whatsNew"] = os.environ.get("WHATS_NEW") or WHATS_NEW
+        api("PATCH", f"/v1/appStoreVersionLocalizations/{loc['id']}", {"data": {"type": "appStoreVersionLocalizations", "id": loc["id"], "attributes": text}})
         print("  text set for", loc["attributes"]["locale"])
 
     step("Screenshots (6.9 inch iPhone)")

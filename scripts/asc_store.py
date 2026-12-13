@@ -137,7 +137,10 @@ def main():
         api("PATCH", f"/v1/ageRatingDeclarations/{ar['id']}", {"data": {"type": "ageRatingDeclarations", "id": ar["id"], "attributes": attrs}})
         print("  set", sorted(attrs))
     except Exception as e:  # new questions appear over time; report and carry on
-        problems.append(f"age rating: {e}")
+        if str(e).startswith("409"):  # locked while the current app info is live; it was set before
+            print("  age rating locked (409), keeping the current answers")
+        else:
+            problems.append(f"age rating: {e}")
 
     step("Version " + args.version)
     versions = api("GET", f"/v1/apps/{app_id}/appStoreVersions?filter[platform]=IOS")["data"]

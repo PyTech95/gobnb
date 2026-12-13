@@ -19,7 +19,7 @@ const nightsBetween = (a, b) => {
  * Swipe through photos on phones (scroll-snap), arrows on hover on desktop.
  * Pass `checkIn`/`checkOut` to show the total for the stay like Airbnb does.
  */
-export default function ListingCard({ property, checkIn, checkOut, onUnsave, size = 'md' }) {
+export default function ListingCard({ property, checkIn, checkOut, onUnsave, size = 'md', priceDrop = null }) {
     const { isSaved, toggle } = useWishlist();
     const saved = isSaved(property.id);
     const images = property.images?.length ? property.images.slice(0, 6) : [FALLBACK_IMG];
@@ -28,6 +28,8 @@ export default function ListingCard({ property, checkIn, checkOut, onUnsave, siz
     const nights = nightsBetween(checkIn, checkOut);
     const fav = isGuestFavourite(property);
     const instant = isInstantBook(property);
+    const tags = [property.couple_friendly && 'Couple friendly', property.local_id_accepted && 'Local ID OK',
+        (!property.cancellation_policy || property.cancellation_policy === 'flexible') && 'Free cancellation'].filter(Boolean);
     const rating = property.rating_avg ? Number(property.rating_avg).toFixed(2).replace(/0$/, '') : null;
 
     const go = (e, dir) => {
@@ -60,8 +62,13 @@ export default function ListingCard({ property, checkIn, checkOut, onUnsave, siz
                 <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/25 to-transparent" />
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/30 to-transparent" />
 
-                {(fav || instant) && (
-                    <div className="absolute top-3 left-3 flex gap-1.5">
+                {(fav || instant || property.star_host) && (
+                    <div className="absolute top-3 left-3 right-12 flex flex-wrap gap-1.5">
+                        {property.star_host && !fav && (
+                            <span className="inline-flex items-center gap-1 bg-gradient-to-r from-amber-300 to-amber-400 px-2.5 py-1 rounded-full text-[11px] font-bold text-amber-950 shadow" data-testid="star-host-badge">
+                                ★ Star Host
+                            </span>
+                        )}
                         {fav && (
                             <span className="inline-flex items-center gap-1 bg-white/95 backdrop-blur px-2.5 py-1 rounded-full text-[11px] font-semibold text-stone-900 shadow">
                                 <Award className="h-3.5 w-3.5 text-amber-500" />Guest favourite
@@ -121,6 +128,14 @@ export default function ListingCard({ property, checkIn, checkOut, onUnsave, siz
                 <p className="text-stone-500 text-sm truncate">
                     {[property.property_type, property.bedrooms ? `${property.bedrooms} bedroom${property.bedrooms > 1 ? 's' : ''}` : null, property.max_guests ? `${property.max_guests} guests` : null].filter(Boolean).join(' · ')}
                 </p>
+                {tags.length > 0 && (
+                    <p className="text-emerald-700 text-xs font-medium truncate" data-testid="stay-tags">{tags.join(' · ')}</p>
+                )}
+                {priceDrop && (
+                    <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800" data-testid="price-drop">
+                        ↓ ₹{priceDrop.drop.toLocaleString('en-IN')} cheaper since you saved it
+                    </p>
+                )}
                 <p className="pt-1 text-stone-900">
                     <span className="font-semibold">{formatINR(property.price_per_night)}</span>
                     <span className="text-stone-500"> night</span>

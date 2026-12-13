@@ -11,6 +11,7 @@ import {
     Grid3X3, X, Globe, Menu, Zap, Award, Clock, CalendarCheck, KeyRound,
     PawPrint, Cigarette, PartyPopper, ShieldCheck, Dumbbell, Sparkles, Mountain,
     WashingMachine, Building, Minus, Plus, Check, MessageCircle, ExternalLink, Users,
+    BadgeCheck,
 } from 'lucide-react';
 import { API, PUBLIC_WEB_URL } from '../lib/config';
 import { placeOf } from '../lib/place';
@@ -331,9 +332,11 @@ const PropertyDetails = () => {
         { icon: Clock, text: `Checkout: before ${formatTime(property.check_out_time || '11:00')}` },
         { icon: Users, text: `${property.max_guests} guests maximum` },
         { icon: PawPrint, text: property.pets_allowed ? 'Pets allowed' : 'No pets' },
+        property.couple_friendly && { icon: Heart, text: 'Couple friendly: unmarried couples welcome' },
+        property.local_id_accepted && { icon: BadgeCheck, text: 'Local ID accepted' },
         { icon: Cigarette, text: property.smoking_allowed ? 'Smoking allowed' : 'No smoking' },
         { icon: PartyPopper, text: property.parties_allowed ? 'Events allowed' : 'No parties or events' },
-    ];
+    ].filter(Boolean);
     const safety = [
         property.smoke_alarm && 'Smoke alarm', property.carbon_monoxide_alarm && 'Carbon monoxide alarm',
         property.fire_extinguisher && 'Fire extinguisher', property.first_aid_kit && 'First aid kit',

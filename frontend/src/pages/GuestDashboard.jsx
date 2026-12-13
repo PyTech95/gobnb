@@ -37,6 +37,7 @@ import ArrivalGuide from '../components/features/ArrivalGuide';
 import { GuestBottomNav } from '../components/MobileAppLayout';
 import HostChatDialog from '../components/features/HostChatDialog';
 import Inbox from '../components/chat/Inbox';
+import ReferEarnCard from '../components/perks/ReferEarnCard';
 import { isNativeApp } from '../lib/native';
 import { ChevronLeft, Headphones } from 'lucide-react';
 import { openSupport } from '../components/SupportWidget';
@@ -67,6 +68,7 @@ const GuestDashboard = () => {
     const [cancelBooking, setCancelBooking] = useState(null);
     const [reviewBooking, setReviewBooking] = useState(null);
     const [saved, setSaved] = useState(null);
+    const [priceDrops, setPriceDrops] = useState({});
     const [isPhone, setIsPhone] = useState(() => isNativeApp || window.innerWidth < 768);
     useEffect(() => {
         const r = () => setIsPhone(isNativeApp || window.innerWidth < 768);
@@ -79,7 +81,10 @@ const GuestDashboard = () => {
     };
 
     useEffect(() => {
-        if (view === 'saved') api.get('/wishlist').then(r => setSaved(r.data)).catch(() => setSaved([]));
+        if (view === 'saved') {
+            api.get('/wishlist').then(r => setSaved(r.data)).catch(() => setSaved([]));
+            api.get('/wishlist/price-drops').then(r => setPriceDrops(r.data || {})).catch(() => {});
+        }
     }, [view]);
 
     useEffect(() => {
@@ -342,7 +347,7 @@ const GuestDashboard = () => {
                         {saved === null ? <div className="bg-stone-100 h-40 rounded-xl animate-pulse" /> :
                          saved.length === 0 ? <EmptyState message="Nothing saved yet" icon={Heart} /> : (
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                                {saved.map(p => <PropertyGridCard key={p.id} property={p} onUnsave={() => setSaved(saved.filter(x => x.id !== p.id))} />)}
+                                {saved.map(p => <PropertyGridCard key={p.id} property={p} priceDrop={priceDrops[p.id]} onUnsave={() => setSaved(saved.filter(x => x.id !== p.id))} />)}
                             </div>
                         )}
                     </div>
@@ -351,6 +356,7 @@ const GuestDashboard = () => {
                     <div data-testid="rewards-view">
                         <h1 className="text-2xl md:text-3xl font-bold text-stone-900 mb-6">GoBnB Rewards</h1>
                         <RewardsPanel />
+                        <ReferEarnCard className="mt-6" />
                         <Link to="/offers" className="mt-4 inline-block text-sm font-semibold underline">See all offers &amp; coupon codes</Link>
                     </div>
                 )}

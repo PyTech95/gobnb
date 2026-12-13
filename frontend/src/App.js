@@ -15,6 +15,7 @@ import SuperAdminDashboard from './pages/SuperAdminDashboard';
 import PropertyDetails from './pages/PropertyDetails';
 import HostLandingPage from './pages/HostLandingPage';
 import Navbar from './components/Navbar';
+import useReferralClaim from './hooks/useReferralClaim';
 import Footer from './components/Footer';
 
 // Mobile Pages
@@ -135,6 +136,8 @@ const ResponsiveSuperAdminDashboard = () => {
 
 function AppRoutes() {
   const isMobile = useIsMobile();
+  const { user } = useAuth();
+  useReferralClaim(user);
   
   return (
     <Routes>

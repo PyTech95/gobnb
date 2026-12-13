@@ -770,6 +770,8 @@ async def add_wishlist(property_id: str, current_user: User = Depends(get_curren
     await db.wishlists.update_one(
         {"user_id": str(current_user.id), "property_id": property_id},
         {"$setOnInsert": {"created_at": now_utc().isoformat()}}, upsert=True)
+    from stay_extras import remember_saved_price
+    await remember_saved_price(str(current_user.id), property_id)
     return {"saved": True}
 
 
@@ -795,6 +797,11 @@ async def search_properties(
     sort: Optional[str] = None,           # price_asc | price_desc | rating | newest
     keyword: Optional[str] = None,        # regex-free words matched in title/description/location/amenities
     instant_book: Optional[bool] = None,  # only listings guests can book without waiting
+    couple_friendly: Optional[bool] = None,
+    local_id: Optional[bool] = None,
+    pets: Optional[bool] = None,
+    free_cancellation: Optional[bool] = None,
+    star_host: Optional[bool] = None,
     skip: int = 0,
     limit: int = 30,
     response: Response = None,
@@ -822,6 +829,14 @@ async def search_properties(
         q.setdefault("$and", []).append({"$or": [{"ai_pricing": True}, {"price_per_night": price}]})
     if instant_book:
         q["instant_book"] = True
+    if couple_friendly:
+        q["couple_friendly"] = True
+    if local_id:
+        q["local_id_accepted"] = True
+    if pets:
+        q["pets_allowed"] = True
+    if free_cancellation:
+        q["cancellation_policy"] = {"$in": ["flexible", None]}
     if guests:
         q["max_guests"] = {"$gte": guests}
     if bedrooms:
@@ -856,6 +871,10 @@ async def search_properties(
             break
     if sort in ("price_asc", "price_desc"):
         out.sort(key=lambda r: r.get("price_per_night") or 0, reverse=sort == "price_desc")
+    from stay_extras import decorate_results
+    await decorate_results(out)
+    if star_host:
+        out = [r for r in out if r.get("star_host")]
     if not out and location and not _retry and skip == 0:
         # Typo or unknown spelling ("Shimal", "Banglore"): search the place the guest most likely meant.
         from discovery import fuzzy_location
@@ -864,7 +883,9 @@ async def search_properties(
             out = await search_properties(location=place["name"], property_type=property_type, min_price=min_price,
                                           max_price=max_price, guests=guests, bedrooms=bedrooms, amenities=amenities,
                                           check_in=check_in, check_out=check_out, sort=sort, keyword=keyword,
-                                          instant_book=instant_book, skip=0, limit=limit, response=None, _retry=True)
+                                          instant_book=instant_book, couple_friendly=couple_friendly, local_id=local_id,
+                                          pets=pets, free_cancellation=free_cancellation, star_host=star_host,
+                                          skip=0, limit=limit, response=None, _retry=True)
             if out and response is not None:
                 response.headers["X-Search-Location"] = place["name"]
     return out

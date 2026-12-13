@@ -337,6 +337,14 @@ const ListingEditor = ({ propertyId, onBack }) => {
                                         <Switch checked={formData.pets_allowed} onCheckedChange={(v) => setFormData(prev => ({ ...prev, pets_allowed: v }))} />
                                     </div>
                                     <div className="flex items-center justify-between p-3 bg-stone-50 rounded-lg">
+                                        <span>Couple friendly (unmarried couples welcome)</span>
+                                        <Switch checked={!!formData.couple_friendly} onCheckedChange={(v) => setFormData(prev => ({ ...prev, couple_friendly: v }))} />
+                                    </div>
+                                    <div className="flex items-center justify-between p-3 bg-stone-50 rounded-lg">
+                                        <span>Local ID accepted</span>
+                                        <Switch checked={!!formData.local_id_accepted} onCheckedChange={(v) => setFormData(prev => ({ ...prev, local_id_accepted: v }))} />
+                                    </div>
+                                    <div className="flex items-center justify-between p-3 bg-stone-50 rounded-lg">
                                         <span>Smoking allowed</span>
                                         <Switch checked={formData.smoking_allowed} onCheckedChange={(v) => setFormData(prev => ({ ...prev, smoking_allowed: v }))} />
                                     </div>

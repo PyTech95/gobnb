@@ -167,6 +167,10 @@ class PropertyCreate(BaseModel):
     check_in_time: Optional[str] = "14:00"
     check_out_time: Optional[str] = "11:00"
     pets_allowed: Optional[bool] = False
+    # India stay tags (MakeMyTrip / OYO filters): unmarried couples welcome, local ID (same-city guests) accepted
+    couple_friendly: Optional[bool] = False
+    local_id_accepted: Optional[bool] = False
+    child_friendly: Optional[bool] = True
     smoking_allowed: Optional[bool] = False
     parties_allowed: Optional[bool] = False
     # Safety Features
@@ -237,6 +241,10 @@ class Property(BaseModel):
     check_in_time: Optional[str] = "14:00"
     check_out_time: Optional[str] = "11:00"
     pets_allowed: Optional[bool] = False
+    # India stay tags (MakeMyTrip / OYO filters): unmarried couples welcome, local ID (same-city guests) accepted
+    couple_friendly: Optional[bool] = False
+    local_id_accepted: Optional[bool] = False
+    child_friendly: Optional[bool] = True
     smoking_allowed: Optional[bool] = False
     parties_allowed: Optional[bool] = False
     # Safety Features
@@ -2175,6 +2183,8 @@ from geo import router as geo_router  # noqa: E402
 app.include_router(geo_router)
 from messaging import router as messaging_router  # noqa: E402
 app.include_router(messaging_router)
+from stay_extras import router as stay_extras_router, start_extra_jobs  # noqa: E402
+app.include_router(stay_extras_router)
 from ai_pricing import router as ai_pricing_router  # noqa: E402
 app.include_router(ai_pricing_router)
 
@@ -2219,6 +2229,7 @@ async def start_background_jobs():
         await seed_demo_once(db)
     except Exception as e:
         logger.warning(f"demo listings: {e}")
+    await start_extra_jobs()  # after the sample listings exist (they get stay tags once)
     try:
         from demo_listings import seed_demo_reviews_once
         await seed_demo_reviews_once(db)

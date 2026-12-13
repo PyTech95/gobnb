@@ -5,6 +5,7 @@ import { Cookie, ShieldCheck, X } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { getConsent, saveConsent, track } from '../lib/analytics';
 import { useAuth } from '../context/AuthContext';
+import { permissionsPending } from './app/AppLaunch';
 
 /** Records a page view on every route change, and links the visitor to the signed-in user. */
 export const RouteTracker = () => {
@@ -25,10 +26,13 @@ const CookieConsent = () => {
     const { pathname } = useLocation();
 
     useEffect(() => {
-        const t = setTimeout(() => setShow(!getConsent()), 1200);
+        // In the app the first-launch permissions sheet asks about analytics instead.
+        const check = () => setShow(!getConsent() && !permissionsPending());
+        const t = setTimeout(check, 1200);
+        window.addEventListener('gobnb:permissions-done', check);
         const open = () => { const c = getConsent(); if (c) setPrefs({ analytics: c.analytics, marketing: c.marketing }); setCustom(true); setShow(true); };
         window.addEventListener('gobnb:cookie-settings', open);
-        return () => { clearTimeout(t); window.removeEventListener('gobnb:cookie-settings', open); };
+        return () => { clearTimeout(t); window.removeEventListener('gobnb:cookie-settings', open); window.removeEventListener('gobnb:permissions-done', check); };
     }, []);
 
     if (pathname.startsWith('/super-admin') || pathname.startsWith('/welcome')) return null;

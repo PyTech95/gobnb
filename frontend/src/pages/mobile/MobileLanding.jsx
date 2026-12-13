@@ -23,6 +23,7 @@ import { useT } from '../../lib/i18n';
 import { HomeHero, PopularDestinations, TrustStrip, HostCta, HostStrip } from '../../components/home/HomeSections';
 import { MobileSearchSheet, fmtRange } from '../../components/search/SmartSearch';
 import { ResultsHeader, NearbyHint } from '../../components/search/ResultsBits';
+import { LOGO_URL } from '../../lib/brand';
 
 
 // Airbnb-style category icons
@@ -70,6 +71,11 @@ const MobileLanding = () => {
         <div className="min-h-screen bg-white pb-20">
             {/* Sticky Header */}
             <header className="sticky top-0 z-50 bg-white safe-area-top">
+                {/* Brand */}
+                <div className="px-4 pt-2 flex items-center gap-2" data-testid="app-home-logo">
+                    <img src={LOGO_URL} alt="GoBnB" className="h-11 w-auto" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+                    <span className="ml-auto text-[11px] font-bold text-emerald-700 bg-emerald-50 rounded-full px-2.5 py-1">0% commission for hosts</span>
+                </div>
                 {/* Search Bar */}
                 <div className="px-4 py-3 flex items-center gap-2">
                     <button

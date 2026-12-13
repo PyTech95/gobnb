@@ -16,7 +16,7 @@ import { api, errorMessage } from '../lib/api';
 
 // Sign in (or sign up) with a one-time code sent by SMS. Shown only when the admin
 // has switched on MSG91 in System Settings.
-const OtpForm = ({ role, onDone }) => {
+const OtpForm = ({ role, onDone, channels = [] }) => {
     const { otpLogin } = useAuth();
     const [step, setStep] = useState('phone'); // phone -> code -> details
     const [phone, setPhone] = useState('');
@@ -26,6 +26,7 @@ const OtpForm = ({ role, onDone }) => {
     const [busy, setBusy] = useState(false);
     const [wait, setWait] = useState(0);
     const [demoCode, setDemoCode] = useState('');
+    const [sentBy, setSentBy] = useState('');
 
     useEffect(() => {
         if (wait <= 0) return undefined;
@@ -33,13 +34,14 @@ const OtpForm = ({ role, onDone }) => {
         return () => clearTimeout(t);
     }, [wait]);
 
-    const send = async (e) => {
-        e?.preventDefault();
+    const send = async (e, channel) => {
+        e?.preventDefault?.();
         setBusy(true);
         try {
-            const { data } = await api.post('/auth/otp/send', { phone });
+            const { data } = await api.post('/auth/otp/send', { phone, channel: typeof channel === 'string' ? channel : undefined });
             setDemoCode(data.demo_code || '');
-            toast.success(data.demo_code ? 'Demo code ready' : 'Code sent by SMS');
+            setSentBy(data.channel || '');
+            toast.success(data.demo_code ? 'Demo code ready' : data.channel === 'whatsapp' ? 'Code sent on WhatsApp' : 'Code sent by SMS');
             setStep('code'); setWait(30);
         } catch (err) { toast.error(errorMessage(err, 'Could not send the code')); }
         finally { setBusy(false); }
@@ -73,7 +75,7 @@ const OtpForm = ({ role, onDone }) => {
     );
     return (
         <form onSubmit={verify} className="space-y-4">
-            <p className="text-sm text-stone-600">{demoCode ? 'Code for' : 'Code sent to'} +91 {phone.replace(/\D/g, '').slice(-10)}. <button type="button" className="text-primary font-medium" onClick={() => { setStep('phone'); setOtp(''); }}>Change</button></p>
+            <p className="text-sm text-stone-600">{demoCode ? 'Code for' : sentBy === 'whatsapp' ? 'Code sent on WhatsApp to' : 'Code sent by SMS to'} +91 {phone.replace(/\D/g, '').slice(-10)}. <button type="button" className="text-primary font-medium" onClick={() => { setStep('phone'); setOtp(''); }}>Change</button></p>
             {demoCode && (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 flex items-center justify-between gap-3" data-testid="otp-demo">
                     <span>Demo mode (no SMS yet). Your code: <b className="tracking-[0.25em] text-base">{demoCode}</b></span>
@@ -98,6 +100,14 @@ const OtpForm = ({ role, onDone }) => {
             <p className="text-sm text-center text-stone-500">
                 {wait > 0 ? `Resend code in ${wait}s` : <button type="button" className="text-primary font-medium" onClick={send} disabled={busy}>Resend code</button>}
             </p>
+            {!demoCode && wait <= 0 && channels.length > 1 && (
+                <p className="text-sm text-center" data-testid="otp-other-channel">
+                    <button type="button" className="text-stone-600 underline underline-offset-4" disabled={busy}
+                        onClick={() => send(null, sentBy === 'whatsapp' ? 'sms' : 'whatsapp')}>
+                        {sentBy === 'whatsapp' ? 'Get the code by SMS instead' : 'Get the code on WhatsApp instead'}
+                    </button>
+                </p>
+            )}
         </form>
     );
 };
@@ -173,6 +183,7 @@ const AuthPage = () => {
     const [busy, setBusy] = useState(false);
     const [forgotOpen, setForgotOpen] = useState(false);
     const [otpEnabled, setOtpEnabled] = useState(false);
+    const [otpChannels, setOtpChannels] = useState([]);
     const [useOtp, setUseOtp] = useState(false);
     const checked = useRef(false);
     useEffect(() => {
@@ -181,7 +192,7 @@ const AuthPage = () => {
     }, []);
 
     useEffect(() => {
-        api.get('/auth/otp/status').then((r) => { setOtpEnabled(!!r.data.enabled); setUseOtp(!!r.data.enabled && searchParams.get('method') !== 'email'); }).catch(() => {});
+        api.get('/auth/otp/status').then((r) => { setOtpEnabled(!!r.data.enabled); setOtpChannels(r.data.channels || []); setUseOtp(!!r.data.enabled && searchParams.get('method') !== 'email'); }).catch(() => {});
         // eslint-disable-next-line
     }, []);
 
@@ -321,7 +332,7 @@ const AuthPage = () => {
                     )}
 
                     {otpEnabled && useOtp ? (
-                        <OtpForm role={mode === 'register' ? role : 'guest'} onDone={(u) => { checked.current = true; track(u.is_new ? 'signup' : 'login', { method: 'otp', role: u.role }); goAfterAuth(u); }} />
+                        <OtpForm channels={otpChannels} role={mode === 'register' ? role : 'guest'} onDone={(u) => { checked.current = true; track(u.is_new ? 'signup' : 'login', { method: 'otp', role: u.role }); goAfterAuth(u); }} />
                     ) : (
                     <form onSubmit={submit} className="space-y-4">
                         {mode === 'register' && (

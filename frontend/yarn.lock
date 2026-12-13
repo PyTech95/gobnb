@@ -1155,6 +1155,13 @@
   dependencies:
     tslib "^2.1.0"
 
+"@capacitor/geolocation@^8":
+  version "8.2.6"
+  resolved "https://registry.yarnpkg.com/@capacitor/geolocation/-/geolocation-8.2.6.tgz#254a24321721a2e715393471558810024d7e0774"
+  integrity sha512-LT31GtZfV54ZsWEJXNZzdU7tlKbE8rnjPAW+gM/zJQOHK8UTmbHpZJD74S7TkH4RVs5ycKxWI8sZL3MeMEJhIQ==
+  dependencies:
+    "@capacitor/synapse" "^1.0.4"
+
 "@capacitor/ios@^8":
   version "8.6.3"
   resolved "https://registry.yarnpkg.com/@capacitor/ios/-/ios-8.6.3.tgz#0deb735c464ab036ce62a45a078bdecadf5b712b"
@@ -1174,6 +1181,11 @@
   version "8.0.4"
   resolved "https://registry.yarnpkg.com/@capacitor/status-bar/-/status-bar-8.0.4.tgz#ce93e52c2feba9ef218c7bd3e839aa447c183269"
   integrity sha512-ZMzBUyHBzwDUxcHadEhvOvmoPmMQGMZgaMRJu8ohELeI6IaxoVH9ZhdF/OHnY3/yykv3Glev8Tnbh4aZY/0B0w==
+
+"@capacitor/synapse@^1.0.4":
+  version "1.0.4"
+  resolved "https://registry.yarnpkg.com/@capacitor/synapse/-/synapse-1.0.4.tgz#c6beb33119d9656b1f04cb7783989fb78933ef6d"
+  integrity sha512-/C1FUo8/OkKuAT4nCIu/34ny9siNHr9qtFezu4kxm6GY1wNFxrCFWjfYx5C1tUhVGz3fxBABegupkpjXvjCHrw==
 
 "@craco/craco@^7.1.0":
   version "7.1.0"

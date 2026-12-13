@@ -5,6 +5,7 @@
   "dependencies": {
     "@capacitor/app": "^8",
     "@capacitor/core": "^8",
+    "@capacitor/geolocation": "^8",
     "@capacitor/push-notifications": "^8",
     "@capacitor/splash-screen": "^8",
     "@capacitor/status-bar": "^8",

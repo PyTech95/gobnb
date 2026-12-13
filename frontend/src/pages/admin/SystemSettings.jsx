@@ -141,13 +141,13 @@ const PaymentSettings = () => {
 // MSG91 settings for mobile OTP sign-in.
 const SmsSettings = () => {
     const [s, setS] = useState(null);
-    const [form, setForm] = useState({ authkey: '', template: '' });
+    const [form, setForm] = useState({ authkey: '', template: '', wa_number: '', wa_template: '', wa_namespace: '', wa_lang: 'en' });
     const [phone, setPhone] = useState('');
     const [busy, setBusy] = useState('');
     const [test, setTest] = useState(null);
 
     useEffect(() => {
-        api.get('/admin/settings/sms').then(({ data }) => { setS(data); setForm({ authkey: '', template: data.msg91_template_id || '' }); })
+        api.get('/admin/settings/sms').then(({ data }) => { setS(data); setForm({ authkey: '', template: data.msg91_template_id || '', wa_number: data.wa_number || '', wa_template: data.wa_template || '', wa_namespace: data.wa_namespace || '', wa_lang: data.wa_lang || 'en' }); })
             .catch((e) => toast.error(errorMessage(e)));
     }, []);
 
@@ -160,9 +160,9 @@ const SmsSettings = () => {
         } catch (err) { toast.error(errorMessage(err)); } finally { setBusy(''); }
     };
 
-    const runTest = async () => {
-        setBusy('test');
-        try { const { data } = await api.post('/admin/settings/sms/test', { phone }); setTest(data); }
+    const runTest = async (channel = 'sms') => {
+        setBusy(`test-${channel}`);
+        try { const { data } = await api.post('/admin/settings/sms/test', { phone, channel }); setTest(data); }
         catch (err) { setTest({ ok: false, message: errorMessage(err) }); } finally { setBusy(''); }
     };
 
@@ -171,8 +171,8 @@ const SmsSettings = () => {
         <Card data-testid="sms-settings">
             <CardHeader>
                 <div className="flex items-center justify-between gap-3 flex-wrap">
-                    <CardTitle className="flex items-center gap-2"><MessageSquare className="h-5 w-5" />Mobile OTP login (MSG91)</CardTitle>
-                    <Badge className={s.ready ? 'bg-green-100 text-green-700' : s.demo_active ? 'bg-amber-100 text-amber-800' : 'bg-stone-100 text-stone-600'}>{s.ready ? 'On (SMS)' : s.demo_active ? 'Demo codes' : 'Off'}</Badge>
+                    <CardTitle className="flex items-center gap-2"><MessageSquare className="h-5 w-5" />Mobile OTP login: SMS + WhatsApp (MSG91)</CardTitle>
+                    <Badge className={s.channels?.length ? 'bg-green-100 text-green-700' : s.demo_active ? 'bg-amber-100 text-amber-800' : 'bg-stone-100 text-stone-600'}>{s.channels?.length ? `On (${s.channels.map((c) => (c === 'whatsapp' ? 'WhatsApp' : 'SMS')).join(' + ')})` : s.demo_active ? 'Demo codes' : 'Off'}</Badge>
                 </div>
                 <CardDescription>
                     Guests and hosts can sign in with a 6-digit SMS code. Needs your MSG91 Auth Key and a DLT-approved OTP template
@@ -198,9 +198,33 @@ const SmsSettings = () => {
                         <div className="text-sm text-stone-500">Shows the code on screen instead of sending an SMS (admins can't use it). Turn off at launch.</div></div>
                     <Switch checked={!!s.demo_otp} onCheckedChange={(v) => save({ demo_otp: v })} aria-label="Demo OTP" />
                 </div>
-                <div className="flex gap-2 border-t pt-4">
-                    <Input placeholder="Your mobile number" inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value)} />
-                    <Button variant="outline" onClick={runTest} disabled={!phone || busy === 'test'}>{busy === 'test' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Send test SMS'}</Button>
+                <form className="space-y-3 border-t pt-4" data-testid="wa-settings" onSubmit={(e) => { e.preventDefault(); save({ msg91_authkey: form.authkey.trim() || null, wa_number: form.wa_number, wa_template: form.wa_template, wa_namespace: form.wa_namespace, wa_lang: form.wa_lang }); }}>
+                    <div>
+                        <div className="font-medium flex items-center gap-2">WhatsApp OTP {s.wa_ready && <Badge className="bg-green-100 text-green-700">On</Badge>}</div>
+                        <div className="text-sm text-stone-500">Same MSG91 Auth Key. Connect a WhatsApp Business number in MSG91 &gt; WhatsApp, and get an
+                            Authentication template approved (body has the code, with a "Copy code" button). When SMS is also on, WhatsApp is tried first and SMS is the backup.</div>
+                    </div>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                        <div><Label htmlFor="wa-num">WhatsApp number (in MSG91)</Label>
+                            <Input id="wa-num" inputMode="numeric" placeholder="91XXXXXXXXXX" value={form.wa_number} onChange={(e) => setForm({ ...form, wa_number: e.target.value })} /></div>
+                        <div><Label htmlFor="wa-tpl">Template name</Label>
+                            <Input id="wa-tpl" placeholder="gobnb_login_otp" value={form.wa_template} onChange={(e) => setForm({ ...form, wa_template: e.target.value })} /></div>
+                        <div><Label htmlFor="wa-ns">Namespace (if MSG91 shows one)</Label>
+                            <Input id="wa-ns" value={form.wa_namespace} onChange={(e) => setForm({ ...form, wa_namespace: e.target.value })} /></div>
+                        <div><Label htmlFor="wa-lang">Template language code</Label>
+                            <Input id="wa-lang" placeholder="en" value={form.wa_lang} onChange={(e) => setForm({ ...form, wa_lang: e.target.value })} /></div>
+                    </div>
+                    <Button type="submit" variant="outline" disabled={busy === 'save'}>Save WhatsApp settings</Button>
+                </form>
+                <div className="flex items-center justify-between">
+                    <div><div className="font-medium">Send codes on WhatsApp</div>
+                        <div className="text-sm text-stone-500">Turn on after the test WhatsApp message arrives.</div></div>
+                    <Switch checked={!!s.wa_enabled} onCheckedChange={(v) => save({ wa_enabled: v })} aria-label="WhatsApp OTP" />
+                </div>
+                <div className="flex gap-2 border-t pt-4 flex-wrap">
+                    <Input className="flex-1 min-w-[10rem]" placeholder="Your mobile number" inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                    <Button variant="outline" onClick={() => runTest('sms')} disabled={!phone || busy === 'test-sms'}>{busy === 'test-sms' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Send test SMS'}</Button>
+                    <Button variant="outline" onClick={() => runTest('whatsapp')} disabled={!phone || busy === 'test-whatsapp'} data-testid="wa-test">{busy === 'test-whatsapp' ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Send test WhatsApp'}</Button>
                 </div>
                 {test && <p className={`text-sm flex items-center gap-2 ${test.ok ? 'text-green-700' : 'text-red-600'}`}>
                     {test.ok ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}{test.message}</p>}

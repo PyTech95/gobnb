@@ -6,13 +6,14 @@ GET /api/brand/logo returns, in order:
    in MongoDB, so after the first request the CDN is never used again), else
 3. a redirect to the original logo (only if the copy could not be made yet).
 """
+import io
 import logging
 import os
 from datetime import datetime, timezone
 
 import httpx
 from bson import Binary
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import RedirectResponse, Response
 
 from server import User, db, get_current_user
@@ -37,9 +38,37 @@ def _sniff(data: bytes) -> str:
     return ""
 
 
-def _serve(row: dict) -> Response:
-    return Response(content=bytes(row["data"]), media_type=row.get("content_type") or "image/png",
-                    headers={"Cache-Control": "public, max-age=3600"})
+_small: dict = {}  # (logo id, version, width) -> PNG bytes
+
+
+def _resized(row: dict, w: int) -> bytes:
+    """A small PNG copy of the logo (the original is ~800 KB, too heavy for phone headers)."""
+    key = (row.get("_id"), row.get("updated_at") or row.get("saved_at"), w)
+    if key not in _small:
+        from PIL import Image
+        img = Image.open(io.BytesIO(bytes(row["data"])))
+        img = img.convert("RGBA")
+        bbox = img.getchannel("A").getbbox()
+        if bbox:
+            img = img.crop(bbox)  # drop the empty border so the mark fills its box
+        if img.width > w:
+            img = img.resize((w, max(1, round(img.height * w / img.width))), Image.LANCZOS)
+        out = io.BytesIO()
+        img.save(out, "PNG", optimize=True)
+        if len(_small) > 20:
+            _small.clear()
+        _small[key] = out.getvalue()
+    return _small[key]
+
+
+def _serve(row: dict, w: int = 0) -> Response:
+    data, ctype = bytes(row["data"]), row.get("content_type") or "image/png"
+    if w:
+        try:
+            data, ctype = _resized(row, w), "image/png"
+        except Exception as e:
+            logger.warning(f"Logo resize failed: {e.__class__.__name__}")
+    return Response(content=data, media_type=ctype, headers={"Cache-Control": "public, max-age=3600"})
 
 
 async def _copy_legacy_logo():
@@ -60,13 +89,14 @@ async def _copy_legacy_logo():
 
 
 @router.get("/brand/logo")
-async def brand_logo():
+async def brand_logo(w: int = Query(0, ge=0, le=1024, description="Max width in px (0 = original)")):
+    w = min((x for x in (128, 256, 512, 1024) if x >= w), default=1024) if w else 0
     row = await db.settings.find_one({"_id": "brand_logo"})
     if row and row.get("data"):
-        return _serve(row)
+        return _serve(row, w)
     row = await db.settings.find_one({"_id": "brand_logo_default"}) or await _copy_legacy_logo()
     if row and row.get("data"):
-        return _serve(row)
+        return _serve(row, w)
     return RedirectResponse(LEGACY_LOGO_URL, status_code=302)
 
 

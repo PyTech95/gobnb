@@ -112,14 +112,14 @@ def main():
     api("PATCH", f"/v1/apps/{app_id}", {"data": {"type": "apps", "id": app_id, "attributes": {
         "contentRightsDeclaration": "USES_THIRD_PARTY_CONTENT"}}}, ok_errors=(409,))
 
-    step("App info: category, subtitle, privacy policy")
+    step("App info: category, subtitle, privacy policy (409 = locked while live or in review; skipped)")
     infos = api("GET", f"/v1/apps/{app_id}/appInfos")["data"]
     info = next((i for i in infos if i["attributes"].get("appStoreState") not in ("READY_FOR_SALE", "REPLACED_WITH_NEW_INFO")), infos[0])
     api("PATCH", f"/v1/appInfos/{info['id']}", {"data": {"type": "appInfos", "id": info["id"], "relationships": {
-        "primaryCategory": {"data": {"type": "appCategories", "id": "TRAVEL"}}}}})
+        "primaryCategory": {"data": {"type": "appCategories", "id": "TRAVEL"}}}}}, ok_errors=(409,))
     for loc in api("GET", f"/v1/appInfos/{info['id']}/appInfoLocalizations")["data"]:
         api("PATCH", f"/v1/appInfoLocalizations/{loc['id']}", {"data": {"type": "appInfoLocalizations", "id": loc["id"], "attributes": {
-            "subtitle": SUBTITLE, "privacyPolicyUrl": "https://gobnb.co.in/privacy"}}})
+            "subtitle": SUBTITLE, "privacyPolicyUrl": "https://gobnb.co.in/privacy"}}}, ok_errors=(409,))
         print("  localization", loc["attributes"]["locale"], "updated")
 
     step("Age rating")

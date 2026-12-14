@@ -9,6 +9,8 @@ const PRIVACY = [
     ['How we use it', 'To run your account, process bookings and payments, connect guests with hosts, send booking updates, prevent fraud and improve GoBnB.'],
     ['Payments', 'Card, UPI and net banking payments are handled by Razorpay. GoBnB does not store your card details.'],
     ['Sharing', 'Hosts see the name and booking details of guests who book with them. Check-in details (address notes, Wi-Fi) are shown to guests only after a booking is confirmed. We do not sell personal data.'],
+    ['Documents and AI checks', 'Hosts upload ID, address and ownership documents. They are stored privately and checked by an AI service (Anthropic Claude) and by our team only to verify the host. We keep only the last 4 characters of ID numbers in check results.'],
+    ['Support chats', 'Messages you send to GoBnB support are stored so our team can help you. An AI assistant may write the first reply; you can ask for a person at any time.'],
     ['Your choices', 'You can edit your profile, change your password or delete your account from Account settings at any time.'],
     ['Contact', 'For privacy questions, write to the support email listed on the GoBnB website.'],
 ];
@@ -16,9 +18,10 @@ const PRIVACY = [
 const TERMS = [
     ['Using GoBnB', 'You must be 18 or older and give true information. You are responsible for activity on your account.'],
     ['For guests', 'A booking request is held for 30 minutes while you pay. The host then accepts or declines it. If the host declines, you get a full refund.'],
-    ['For hosts', 'Listings must be accurate and are reviewed by GoBnB before they go live. GoBnB keeps a service commission from each booking and pays out the rest after check-in.'],
-    ['Fees', 'Guests pay a service fee shown before payment. The fee percentage and host commission are set by GoBnB and shown on every booking.'],
+    ['For hosts', 'Listings must be accurate and are reviewed by GoBnB before they go live. GoBnB charges hosts 0% commission: the host receives the full stay price after check-in. Hosts upload identity and property documents, which are checked automatically (AI) and by the GoBnB team.'],
+    ['Fees', 'Guests pay a service fee shown before payment. This fee is how GoBnB earns; hosts pay no commission.'],
     ['Conduct', 'No discrimination, fake reviews, off-platform payments or damage to property. We may suspend accounts that break these rules.'],
+    ['Reviews, messages and listings', 'GoBnB has zero tolerance for objectionable or abusive content: no hate, harassment, threats, sexual content, spam or scams in reviews, chat messages, photos or listings. Anyone can report content with the Report link, or block another user from the chat menu. Our team reviews every report within 24 hours, removes content that breaks these rules and suspends the accounts that posted it.'],
 ];
 
 const CANCELLATION = [
@@ -54,6 +57,15 @@ const LegalPage = () => {
                 <h1 className="text-3xl font-bold mb-2">{isTerms ? 'Terms of Service' : 'Privacy Policy'}</h1>
                 <p className="text-sm text-stone-500 mb-8">Last updated: December 2026</p>
                 {(isTerms ? TERMS : PRIVACY).map(([t, b]) => <Section key={t} title={t} body={b} />)}
+                {!isTerms && (
+                    <section id="cookies" className="mt-10 bg-white rounded-xl border border-stone-200 p-5 scroll-mt-20">
+                        <h2 className="text-xl font-semibold mb-3">Cookies and analytics</h2>
+                        <p className="text-stone-600 mb-3"><b>Necessary</b> (always on): keep you signed in, protect against fraud, remember your cookie choice.</p>
+                        <p className="text-stone-600 mb-3"><b>Analytics</b> (only if you accept): a random visitor id, pages you open, searches, listings viewed, booking steps, device and browser type, approximate time zone, referring site and IP address. Used to understand and improve GoBnB; kept up to 13 months. If you choose "Only necessary", we count page views without any id.</p>
+                        <p className="text-stone-600 mb-3"><b>Marketing</b> (only if you accept): measure ads and offers.</p>
+                        <p className="text-stone-600">You can change your choice at any time with the <button className="underline" onClick={() => window.dispatchEvent(new Event('gobnb:cookie-settings'))}>Cookie settings</button> link.</p>
+                    </section>
+                )}
                 {isTerms && (
                     <section id="cancellation" className="mt-10 bg-white rounded-xl border border-stone-200 p-5">
                         <h2 className="text-xl font-semibold mb-3">Cancellation policies</h2>

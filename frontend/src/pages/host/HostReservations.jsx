@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 import { API } from '../../lib/config';
+import DateChangeRequests from '../../components/host/DateChangeRequests';
 
 
 const HostReservations = ({ onViewBooking, onMessageGuest, onCallGuest }) => {
@@ -189,6 +190,8 @@ const HostReservations = ({ onViewBooking, onMessageGuest, onCallGuest }) => {
                     {/* Price */}
                     <div className="text-right flex-shrink-0">
                         <p className="font-bold text-lg text-stone-900">₹{reservation.total_price?.toLocaleString('en-IN')}</p>
+                        {reservation.host_collects_at_property > 0 && <p className="text-xs font-semibold text-amber-700">Collect ₹{Math.round(reservation.host_collects_at_property).toLocaleString('en-IN')} at check-in</p>}
+                        {reservation.booking_type === 'day_use' && <p className="text-xs font-semibold text-sky-700">☀️ Day use</p>}
                     </div>
                 </div>
             </div>
@@ -286,6 +289,7 @@ const HostReservations = ({ onViewBooking, onMessageGuest, onCallGuest }) => {
 
     return (
         <div className="p-6">
+            <DateChangeRequests onChanged={fetchReservations} className="mb-6" />
             <Tabs value={activeTab} onValueChange={(v) => { tabChosen.current = true; setActiveTab(v); }} className="w-full">
                 <TabsList className="w-full justify-start mb-6 bg-stone-100 p-1 rounded-lg h-auto flex-wrap">
                     <TabsTrigger 

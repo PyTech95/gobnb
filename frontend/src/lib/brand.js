@@ -1,7 +1,8 @@
-// Brand assets in one place. The logo still loads from the old Emergent CDN;
-// put the real logo file at public/logo.png and set REACT_APP_LOGO_URL=/logo.png
-// (or just change the default below) so the app does not depend on Emergent.
-export const LOGO_URL =
-  process.env.REACT_APP_LOGO_URL ||
-  'https://customer-assets.emergentagent.com/job_rentals-gobnb/artifacts/qjzvg2xq_GOBnb.png';
+// Brand assets in one place. The logo is served by our own API
+// (GET /api/brand/logo): the one uploaded in Admin > System Settings > Brand,
+// else our saved copy of the original GoBnB logo. REACT_APP_LOGO_URL can still override it.
+// The API also gives a small, trimmed copy (?w=256), which loads fast on phones.
+import { API } from './config';
+
+export const LOGO_URL = process.env.REACT_APP_LOGO_URL || `${API}/brand/logo?w=256`;
 export const BRAND_COLOR = '#e07b39';

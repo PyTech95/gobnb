@@ -1,7 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import axios from 'axios';
+import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -11,116 +9,36 @@ import {
     Clock, MessageSquare, Info
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { API } from '../../lib/config';
+import { api, errorMessage } from '../../lib/api';
+import ChatWindow from '../../components/ChatWindow';
 
 
 const BookingChat = ({ booking, onBack, onAccept, onReject }) => {
-    const [messages, setMessages] = useState([]);
-    const [newMessage, setNewMessage] = useState('');
+    const [status, setStatus] = useState(booking?.status);
     const [showDetails, setShowDetails] = useState(false);
-    const messagesEndRef = useRef(null);
+    const [busy, setBusy] = useState('');
 
-    useEffect(() => {
-        if (booking) {
-            fetchMessages();
-        }
-    }, [booking]);
+    useEffect(() => { setStatus(booking?.status); }, [booking]);
 
-    useEffect(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, [messages]);
-
-    const fetchMessages = async () => {
-        // Mock messages with booking request embedded
-        const mockMessages = [
-            {
-                id: 'booking-request',
-                type: 'booking_request',
-                booking: booking,
-                created_at: booking.created_at,
-                is_system: true
-            },
-            {
-                id: '1',
-                sender_id: booking.guest_id,
-                sender_name: booking.guest_name,
-                content: 'Hi! I\'m interested in booking your property. Is it available for these dates?',
-                created_at: new Date(Date.now() - 3600000 * 2).toISOString(),
-                is_system: false
-            }
-        ];
-        
-        if (booking.status === 'confirmed') {
-            mockMessages.push({
-                id: 'booking-confirmed',
-                type: 'booking_confirmed',
-                booking: booking,
-                created_at: new Date(Date.now() - 3600000).toISOString(),
-                is_system: true
-            });
-            mockMessages.push({
-                id: '2',
-                sender_id: 'host',
-                sender_name: 'You',
-                content: 'Booking confirmed! Looking forward to hosting you.',
-                created_at: new Date(Date.now() - 3600000).toISOString(),
-                is_system: false
-            });
-        }
-        
-        setMessages(mockMessages);
-    };
-
-    const sendMessage = async (e) => {
-        e.preventDefault();
-        if (!newMessage.trim()) return;
-
-        const msg = {
-            id: Date.now().toString(),
-            sender_id: 'host',
-            sender_name: 'You',
-            content: newMessage,
-            created_at: new Date().toISOString(),
-            is_system: false
-        };
-        
-        setMessages([...messages, msg]);
-        setNewMessage('');
-        
-        // In real app, send to backend
+    const act = async (kind) => {
+        setBusy(kind);
         try {
-            const token = localStorage.getItem('token');
-            await axios.post(`${API}/chat/messages`, {
-                content: newMessage,
-                receiver_id: booking.guest_id,
-                booking_id: booking.id
-            }, {
-                headers: { Authorization: `Bearer ${token}` }
-            });
-        } catch (error) {
-            console.error('Failed to send message', error);
-        }
+            await api.post(`/bookings/${booking.id}/${kind}`, {});
+            if (kind === 'accept') {
+                setStatus('confirmed');
+                toast.success('Booking accepted. The guest has been told.');
+                if (onAccept) onAccept(booking.id);
+            } else {
+                setStatus('rejected');
+                toast.info('Booking declined. The guest gets a full refund.');
+                if (onReject) onReject(booking.id);
+            }
+        } catch (e) {
+            toast.error(errorMessage(e));
+        } finally { setBusy(''); }
     };
-
-    const handleAccept = () => {
-        // Add confirmed message
-        const confirmMsg = {
-            id: 'booking-confirmed',
-            type: 'booking_confirmed',
-            booking: { ...booking, status: 'confirmed' },
-            created_at: new Date().toISOString(),
-            is_system: true
-        };
-        setMessages([...messages, confirmMsg]);
-        
-        toast.success('Booking accepted!');
-        if (onAccept) onAccept(booking.id);
-    };
-
-    const handleReject = () => {
-        toast.info('Booking declined');
-        if (onReject) onReject(booking.id);
-    };
+    const handleAccept = () => act('accept');
+    const handleReject = () => act('reject');
 
     const formatDate = (dateStr) => {
         return new Date(dateStr).toLocaleDateString('en-IN', {
@@ -184,6 +102,7 @@ const BookingChat = ({ booking, onBack, onAccept, onReject }) => {
                                     <div className="flex gap-2 mt-4">
                                         <Button 
                                             onClick={handleAccept}
+                                            disabled={!!busy}
                                             className="flex-1 bg-green-600 hover:bg-green-700 h-12"
                                         >
                                             <CheckCircle className="h-5 w-5 mr-2" />
@@ -191,6 +110,7 @@ const BookingChat = ({ booking, onBack, onAccept, onReject }) => {
                                         </Button>
                                         <Button 
                                             onClick={handleReject}
+                                            disabled={!!busy}
                                             variant="outline" 
                                             className="flex-1 h-12 text-red-600 border-red-200 hover:bg-red-50"
                                         >
@@ -256,8 +176,8 @@ const BookingChat = ({ booking, onBack, onAccept, onReject }) => {
                 <div className="flex-1">
                     <h3 className="font-medium">{booking.guest_name}</h3>
                     <div className="flex items-center gap-1">
-                        <Badge className={booking.status === 'pending' ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700'}>
-                            {booking.status}
+                        <Badge className={status === 'pending' ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700'}>
+                            {status}
                         </Badge>
                         <span className="text-xs text-stone-500">• {booking.property_name}</span>
                     </div>
@@ -270,26 +190,14 @@ const BookingChat = ({ booking, onBack, onAccept, onReject }) => {
                 </button>
             </div>
 
-            {/* Messages */}
-            <div className="flex-1 overflow-y-auto py-4">
-                {messages.map(renderMessage)}
-                <div ref={messagesEndRef} />
-            </div>
+            {/* Booking request card */}
+            {renderMessage({ id: 'booking-request', type: 'booking_request', is_system: true, booking: { ...booking, status } })}
+            {status === 'confirmed' && renderMessage({ id: 'booking-confirmed', type: 'booking_confirmed', is_system: true, created_at: booking.updated_at || booking.created_at })}
 
-            {/* Message Input */}
-            <form onSubmit={sendMessage} className="bg-white border-t border-stone-100 p-4">
-                <div className="flex gap-2">
-                    <Input
-                        value={newMessage}
-                        onChange={(e) => setNewMessage(e.target.value)}
-                        placeholder="Type a message..."
-                        className="flex-1 rounded-full"
-                    />
-                    <Button type="submit" size="icon" className="rounded-full shrink-0">
-                        <Send className="h-4 w-4" />
-                    </Button>
-                </div>
-            </form>
+            {/* Real conversation with the guest */}
+            <div className="flex-1 min-h-[320px] px-3 pb-3">
+                <ChatWindow bookingId={booking.id} />
+            </div>
 
             {/* Booking Details Dialog */}
             <Dialog open={showDetails} onOpenChange={setShowDetails}>

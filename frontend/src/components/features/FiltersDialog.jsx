@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { EMPTY_FILTERS } from '../../hooks/usePropertySearch';
+import { EMPTY_FILTERS, TOGGLE_FILTERS } from '../../hooks/usePropertySearch';
 
 const AMENITIES = ['WiFi', 'AC', 'Kitchen', 'Parking', 'Pool', 'TV', 'Hot Water', 'Garden'];
 const SORTS = [['', 'Recommended'], ['price_asc', 'Price: low to high'], ['price_desc', 'Price: high to low'], ['rating', 'Top rated'], ['newest', 'Newest']];
@@ -23,6 +23,25 @@ export default function FiltersDialog({ open, onOpenChange, value, onApply }) {
             <div className="grid grid-cols-2 gap-3">
               <div><Label htmlFor="f-min">Minimum</Label><Input id="f-min" type="number" inputMode="numeric" min="0" placeholder="0" value={f.min_price} onChange={(e) => setF({ ...f, min_price: e.target.value })} /></div>
               <div><Label htmlFor="f-max">Maximum</Label><Input id="f-max" type="number" inputMode="numeric" min="0" placeholder="Any" value={f.max_price} onChange={(e) => setF({ ...f, max_price: e.target.value })} /></div>
+            </div>
+          </section>
+          <section>
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input type="checkbox" className="h-5 w-5 mt-0.5 accent-[#e07b39]" checked={!!f.instant_book}
+                onChange={(e) => setF({ ...f, instant_book: e.target.checked })} data-testid="filter-instant-book" />
+              <span><span className="font-semibold block">⚡ Instant Book</span>
+                <span className="text-sm text-stone-500">Stays confirmed as soon as you pay, no waiting for the host</span></span>
+            </label>
+          </section>
+          <section>
+            <h3 className="font-semibold mb-3">Stay preferences</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {TOGGLE_FILTERS.map(({ key, label, emoji, hint }) => (
+                <label key={key} className={`flex items-start gap-3 rounded-xl border p-3 cursor-pointer transition ${f[key] ? 'border-stone-900 bg-stone-50' : 'border-stone-200'}`}>
+                  <input type="checkbox" className="h-4 w-4 mt-1 accent-[#e07b39]" checked={!!f[key]} onChange={(e) => setF({ ...f, [key]: e.target.checked })} data-testid={`filter-${key}`} />
+                  <span><span className="font-medium text-sm block">{emoji} {label}</span><span className="text-xs text-stone-500">{hint}</span></span>
+                </label>
+              ))}
             </div>
           </section>
           <section>

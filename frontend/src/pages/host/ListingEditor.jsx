@@ -1,5 +1,6 @@
 import { toast } from 'sonner';
 import ImageUploader from '../../components/features/ImageUploader';
+import StayOptionsFields from '@/components/host/StayOptionsFields';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -57,6 +58,7 @@ const ListingEditor = ({ propertyId, onBack }) => {
         first_aid_kit: false,
         // Cancellation
         cancellation_policy: 'flexible',
+        instant_book: false,
         // Compliance
         is_society_flat: false,
         has_society_noc: false,
@@ -336,6 +338,16 @@ const ListingEditor = ({ propertyId, onBack }) => {
                                         <Switch checked={formData.pets_allowed} onCheckedChange={(v) => setFormData(prev => ({ ...prev, pets_allowed: v }))} />
                                     </div>
                                     <div className="flex items-center justify-between p-3 bg-stone-50 rounded-lg">
+                                        <span>Couple friendly (unmarried couples welcome)</span>
+                                        <Switch checked={!!formData.couple_friendly} onCheckedChange={(v) => setFormData(prev => ({ ...prev, couple_friendly: v }))} />
+                                    </div>
+                                    <div className="flex items-center justify-between p-3 bg-stone-50 rounded-lg">
+                                        <span>Local ID accepted</span>
+                                        <Switch checked={!!formData.local_id_accepted} onCheckedChange={(v) => setFormData(prev => ({ ...prev, local_id_accepted: v }))} />
+                                    </div>
+                                    <StayOptionsFields value={formData} basePrice={formData.price_per_night}
+                                        onChange={(patch) => setFormData(prev => ({ ...prev, ...patch }))} />
+                                    <div className="flex items-center justify-between p-3 bg-stone-50 rounded-lg">
                                         <span>Smoking allowed</span>
                                         <Switch checked={formData.smoking_allowed} onCheckedChange={(v) => setFormData(prev => ({ ...prev, smoking_allowed: v }))} />
                                     </div>
@@ -421,6 +433,15 @@ const ListingEditor = ({ propertyId, onBack }) => {
                                             <div className="text-sm text-stone-500">{policy.desc}</div>
                                         </button>
                                     ))}
+                                    <label className="flex items-start gap-3 p-4 rounded-xl border-2 border-stone-200 cursor-pointer" data-testid="instant-book-toggle">
+                                        <input type="checkbox" className="h-5 w-5 mt-0.5 accent-[#e07b39]"
+                                            checked={!!formData.instant_book}
+                                            onChange={(e) => setFormData(prev => ({ ...prev, instant_book: e.target.checked }))} />
+                                        <span>
+                                            <span className="font-medium block">⚡ Instant Book</span>
+                                            <span className="text-sm text-stone-500">Guests are confirmed as soon as they pay, without waiting for you. Listings with Instant Book get more bookings.</span>
+                                        </span>
+                                    </label>
                                 </div>
                             </CardContent>
                         )}

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { motion } from 'framer-motion';
+import { openSupport } from '../components/SupportWidget';
 import { Button } from '@/components/ui/button';
 import { 
     Home, Clock, MessageCircle, Wifi, Tv, UtensilsCrossed, 
@@ -11,14 +13,18 @@ import {
 import { LOGO_URL } from '../lib/brand';
 
 const HostLandingPage = () => {
-    const { user } = useAuth();
+    const { user, becomeHost } = useAuth();
     const navigate = useNavigate();
     const [expandedFaq, setExpandedFaq] = useState(null);
-    const [location, setLocation] = useState('New Delhi');
+    const [price, setPrice] = useState(3500);
+    const [nights, setNights] = useState(12);
 
     const handleGetStarted = () => {
         if (user && user.role === 'host') {
-            navigate('/host/dashboard');
+            navigate('/host/dashboard?list=1');
+        } else if (user && user.role === 'guest') {
+            // Same account, same app: switch this guest to hosting.
+            becomeHost().then(() => navigate('/host/dashboard?list=1')).catch(() => navigate('/login?role=host'));
         } else {
             navigate('/login?role=host');
         }
@@ -26,7 +32,7 @@ const HostLandingPage = () => {
 
     const faqData = {
         'Top questions': [
-            { q: 'How much can I earn hosting on GoBnB?', a: 'Your earnings depend on your location, property type, and how often you host. Our calculator above can help estimate your potential earnings based on similar listings in your area.' },
+            { q: 'How much can I earn hosting on GoBnB?', a: 'You set your own price and keep 100% of it: GoBnB charges hosts 0% commission. Use the calculator above to see your monthly earnings.' },
             { q: 'Is my place suitable for hosting?', a: 'GoBnB welcomes all types of homes - from apartments and villas to unique stays like treehouses and houseboats. As long as you have a safe, clean space, you can host!' },
             { q: 'How do I get paid?', a: 'Payments are deposited directly to your bank account within 24 hours after guest check-in. You can track all your earnings in the GoBnB app.' },
         ],
@@ -38,7 +44,7 @@ const HostLandingPage = () => {
         'Policy & regulations': [
             { q: 'What taxes do I need to pay?', a: 'Tax requirements vary by location. GoBnB provides earnings reports to help with tax filing. We recommend consulting a tax professional for your specific situation.' },
             { q: 'What are the cancellation policies?', a: 'You can choose from flexible, moderate, or strict cancellation policies. Each offers different levels of protection for both you and your guests.' },
-            { q: 'How does GoBnB handle disputes?', a: 'Our Resolution Center helps mediate any issues between hosts and guests. Our 24/7 support team is always available to help resolve disputes fairly.' },
+            { q: 'How does GoBnB handle disputes?', a: 'Our Resolution Center helps mediate any issues between hosts and guests. Our support team (chat 8 AM - 11 PM) helps resolve disputes fairly.' },
         ],
     };
 
@@ -70,77 +76,72 @@ const HostLandingPage = () => {
             </header>
 
             {/* Hero Section */}
-            <section className="pt-20 min-h-screen bg-gradient-to-br from-stone-900 via-stone-800 to-stone-900 text-white relative overflow-hidden">
-                <div className="absolute inset-0 opacity-20">
-                    <div className="absolute top-20 left-10 w-72 h-72 bg-primary/30 rounded-full blur-3xl"></div>
-                    <div className="absolute bottom-20 right-10 w-96 h-96 bg-orange-500/20 rounded-full blur-3xl"></div>
+            <section className="pt-20 bg-gradient-to-br from-stone-950 via-stone-900 to-emerald-950 text-white relative overflow-hidden">
+                <motion.div aria-hidden className="absolute top-24 left-10 w-80 h-80 bg-emerald-500/25 rounded-full blur-3xl" animate={{ scale: [1, 1.2, 1] }} transition={{ duration: 9, repeat: Infinity }} />
+                <motion.div aria-hidden className="absolute bottom-10 right-10 w-96 h-96 bg-lime-400/15 rounded-full blur-3xl" animate={{ scale: [1.2, 1, 1.2] }} transition={{ duration: 11, repeat: Infinity }} />
+                <div className="max-w-7xl mx-auto px-6 lg:px-10 py-16 lg:py-24 relative z-10">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+                        <div className="space-y-6">
+                            <motion.span initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="inline-flex items-center gap-2 rounded-full bg-emerald-500/20 text-emerald-300 px-4 py-1.5 text-sm font-bold">
+                                <Sparkles className="h-4 w-4" />0% COMMISSION · FREE TO LIST
+                            </motion.span>
+                            <motion.h1 initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="text-4xl md:text-5xl lg:text-6xl font-bold leading-tight">
+                                Host your property with <span className="text-lime-300">0% commission</span>. It's free.
+                            </motion.h1>
+                            <motion.p initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="text-lg md:text-xl text-stone-300 max-w-xl">
+                                Homestays, villas, resorts and hotels. Keep 100% of your room price. Already on Airbnb or MakeMyTrip? Import your listing in a minute.
+                            </motion.p>
+                            <div className="flex flex-wrap gap-3">
+                                <Button onClick={handleGetStarted} className="h-12 px-7 rounded-xl bg-gradient-to-r from-emerald-500 to-lime-400 text-stone-950 font-bold text-base hover:opacity-95" data-testid="host-landing-start">
+                                    List your property free
+                                </Button>
+                                <a href="#import" className="h-12 px-6 rounded-xl border border-white/25 font-semibold flex items-center hover:bg-white/5">Import from another OTA</a>
+                            </div>
+                        </div>
+                        <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.15 }}
+                            className="bg-white/5 backdrop-blur-sm rounded-3xl p-6 border border-white/10">
+                            <h3 className="text-lg font-semibold flex items-center gap-2"><Sparkles className="h-5 w-5 text-lime-300" />What you keep</h3>
+                            <label className="block mt-5 text-sm text-stone-300">Your price per night: <b className="text-white">₹{Number(price).toLocaleString('en-IN')}</b></label>
+                            <input type="range" min="800" max="25000" step="100" value={price} onChange={(e) => setPrice(Number(e.target.value))} className="w-full accent-lime-400 mt-2" aria-label="Price per night" />
+                            <label className="block mt-4 text-sm text-stone-300">Nights booked per month: <b className="text-white">{nights}</b></label>
+                            <input type="range" min="1" max="30" value={nights} onChange={(e) => setNights(Number(e.target.value))} className="w-full accent-lime-400 mt-2" aria-label="Nights per month" />
+                            <div className="mt-6 grid grid-cols-2 gap-3">
+                                <div className="rounded-2xl bg-white/5 p-4">
+                                    <p className="text-xs text-stone-400">Typical OTA (15-25% commission)</p>
+                                    <p className="text-xl font-bold mt-1 text-stone-300">₹{Math.round(price * nights * 0.8).toLocaleString('en-IN')}</p>
+                                </div>
+                                <div className="rounded-2xl bg-gradient-to-br from-emerald-500 to-lime-400 text-stone-950 p-4">
+                                    <p className="text-xs font-semibold">On GoBnB (0%)</p>
+                                    <p className="text-2xl font-bold mt-1">₹{(price * nights).toLocaleString('en-IN')}</p>
+                                </div>
+                            </div>
+                            <p className="text-xs text-stone-400 mt-4">Per month, before taxes. Guests pay GoBnB's service fee separately.</p>
+                        </motion.div>
+                    </div>
                 </div>
-                
-                <div className="max-w-7xl mx-auto px-6 lg:px-10 py-20 relative z-10">
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center min-h-[70vh]">
-                        {/* Left Content */}
-                        <div className="space-y-8">
-                            <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold leading-tight">
-                                Your home could make <span className="text-primary">₹33,489</span> on GoBnB
-                            </h1>
-                            <p className="text-xl text-stone-300">
-                                7 nights · <span className="text-white font-semibold">₹4,784/night</span>
-                            </p>
-                            <a href="#" className="text-stone-400 underline hover:text-white transition-colors inline-block">
-                                Learn how we estimate earnings
-                            </a>
-                            
-                            {/* Search Bar */}
-                            <div className="bg-white rounded-full p-2 flex items-center gap-3 max-w-md shadow-xl">
-                                <div className="bg-primary/10 p-3 rounded-full">
-                                    <MapPin className="h-5 w-5 text-primary" />
-                                </div>
-                                <input 
-                                    type="text"
-                                    value={location}
-                                    onChange={(e) => setLocation(e.target.value)}
-                                    placeholder="Enter your location"
-                                    className="flex-1 bg-transparent text-stone-900 placeholder:text-stone-400 outline-none text-sm"
-                                />
-                                <span className="text-stone-400 text-sm px-3 border-l">Entire place · 2 bedrooms</span>
-                            </div>
-                        </div>
+            </section>
 
-                        {/* Right Content - Map Visualization */}
-                        <div className="relative">
-                            <div className="bg-stone-700/50 backdrop-blur-sm rounded-2xl p-6 border border-stone-600">
-                                <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                                    <Sparkles className="h-5 w-5 text-primary" />
-                                    Explore rates near you
-                                </h3>
-                                <div className="relative aspect-square bg-stone-800 rounded-xl overflow-hidden">
-                                    {/* Simulated Map with Price Markers */}
-                                    <div className="absolute inset-0 bg-gradient-to-br from-stone-700 to-stone-800">
-                                        <img 
-                                            src="https://images.unsplash.com/photo-1524661135-423995f22d0b?w=800&q=80" 
-                                            alt="Map"
-                                            className="w-full h-full object-cover opacity-30"
-                                        />
-                                    </div>
-                                    {/* Price Markers */}
-                                    <div className="absolute top-[20%] left-[30%] bg-white text-stone-900 px-3 py-1 rounded-full text-sm font-semibold shadow-lg">
-                                        ₹4,180
-                                    </div>
-                                    <div className="absolute top-[40%] left-[50%] bg-primary text-white px-3 py-1 rounded-full text-sm font-semibold shadow-lg">
-                                        ₹4,784
-                                    </div>
-                                    <div className="absolute top-[60%] left-[25%] bg-white text-stone-900 px-3 py-1 rounded-full text-sm font-semibold shadow-lg">
-                                        ₹2,969
-                                    </div>
-                                    <div className="absolute top-[35%] right-[20%] bg-white text-stone-900 px-3 py-1 rounded-full text-sm font-semibold shadow-lg">
-                                        ₹5,500
-                                    </div>
-                                    <div className="absolute bottom-[25%] right-[30%] bg-white text-stone-900 px-3 py-1 rounded-full text-sm font-semibold shadow-lg">
-                                        ₹3,800
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+            {/* Import from OTA */}
+            <section id="import" className="py-20 bg-stone-50 scroll-mt-24">
+                <div className="max-w-6xl mx-auto px-6 lg:px-10">
+                    <h2 className="text-3xl md:text-4xl font-bold text-center text-stone-900">Already listed elsewhere? Bring it over in 1 minute</h2>
+                    <p className="text-center text-stone-500 mt-3 max-w-2xl mx-auto">Paste your Airbnb, MakeMyTrip, Goibibo, Booking.com or Agoda link. We copy your title, description, photos and amenities, then you review and submit.</p>
+                    <div className="grid md:grid-cols-3 gap-5 mt-12">
+                        {[
+                            ['1', 'Paste your listing link', 'From the OTA app: Share → Copy link. Or paste the page text if a site blocks reading.'],
+                            ['2', 'Review the details', 'Add your exact address and GoBnB price. Upload ID proof; our AI checks it in under a minute.'],
+                            ['3', 'Sync calendars', 'Connect iCal both ways so a booking on one site blocks the dates on the others.'],
+                        ].map(([n, t, d], i) => (
+                            <motion.div key={n} initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.1 }}
+                                className="rounded-3xl bg-white border border-stone-200 p-6 shadow-sm">
+                                <span className="h-10 w-10 rounded-2xl bg-emerald-600 text-white font-bold flex items-center justify-center">{n}</span>
+                                <p className="font-bold text-lg mt-4 text-stone-900">{t}</p>
+                                <p className="text-sm text-stone-600 mt-2">{d}</p>
+                            </motion.div>
+                        ))}
+                    </div>
+                    <div className="text-center mt-10">
+                        <Button onClick={handleGetStarted} className="h-12 px-8 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Start listing, 0% commission</Button>
                     </div>
                 </div>
             </section>
@@ -412,7 +413,7 @@ const HostLandingPage = () => {
                         Ready to become a host?
                     </h2>
                     <p className="text-xl opacity-90 mb-8">
-                        Join thousands of hosts earning on GoBnB
+                        0% commission. Free to list. Help chat when you need it.
                     </p>
                     <Button 
                         onClick={handleGetStarted}
@@ -430,27 +431,24 @@ const HostLandingPage = () => {
                         <div>
                             <h4 className="font-semibold mb-4">Support</h4>
                             <ul className="space-y-3 text-sm text-stone-600">
-                                <li><a href="#" className="hover:underline">Help Centre</a></li>
-                                <li><a href="#" className="hover:underline">Get help with a safety issue</a></li>
-                                <li><a href="#" className="hover:underline">GoBnB Cover</a></li>
-                                <li><a href="#" className="hover:underline">Cancellation options</a></li>
+                                <li><button onClick={() => openSupport({ category: 'listing' })} className="hover:underline">Help Centre & chat</button></li>
+                                <li><button onClick={() => openSupport({ category: 'general', message: 'Safety issue: ' })} className="hover:underline">Get help with a safety issue</button></li>
+                                <li><Link to="/terms#cancellation" className="hover:underline">Cancellation options</Link></li>
                             </ul>
                         </div>
                         <div>
                             <h4 className="font-semibold mb-4">Hosting</h4>
                             <ul className="space-y-3 text-sm text-stone-600">
                                 <li><Link to="/host-your-home" className="hover:underline">GoBnB your home</Link></li>
-                                <li><a href="#" className="hover:underline">GoBnB Cover for Hosts</a></li>
-                                <li><a href="#" className="hover:underline">Hosting resources</a></li>
-                                <li><a href="#" className="hover:underline">Community forum</a></li>
+                                <li><a href="#import" className="hover:underline">Import from Airbnb / MakeMyTrip</a></li>
+                                <li><Link to="/login?role=host&mode=register" className="hover:underline">Create a host account</Link></li>
                             </ul>
                         </div>
                         <div>
                             <h4 className="font-semibold mb-4">GoBnB</h4>
                             <ul className="space-y-3 text-sm text-stone-600">
-                                <li><a href="#" className="hover:underline">Newsroom</a></li>
-                                <li><a href="#" className="hover:underline">Careers</a></li>
-                                <li><a href="#" className="hover:underline">Investors</a></li>
+                                <li><Link to="/" className="hover:underline">Find a stay</Link></li>
+                                <li><a href="mailto:support@gobnb.co.in" className="hover:underline">support@gobnb.co.in</a></li>
                             </ul>
                         </div>
                     </div>
@@ -459,9 +457,9 @@ const HostLandingPage = () => {
                         <div className="flex items-center gap-4 text-sm text-stone-600">
                             <span>© 2024 GoBnB, Inc.</span>
                             <span>·</span>
-                            <a href="#" className="hover:underline">Privacy</a>
+                            <Link to="/privacy" className="hover:underline">Privacy</Link>
                             <span>·</span>
-                            <a href="#" className="hover:underline">Terms</a>
+                            <Link to="/terms" className="hover:underline">Terms</Link>
                         </div>
                         <div className="flex items-center gap-4">
                             <button className="flex items-center gap-2 text-sm font-medium">

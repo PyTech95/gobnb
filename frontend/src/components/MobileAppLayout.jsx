@@ -1,11 +1,13 @@
 import { homeFor } from '../pages/AuthPage';
+import { useT } from '../lib/i18n';
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { 
-    Home, Search, Heart, User, Grid3X3,
-    ChevronLeft, Bell, Settings, LogOut, Menu, X
+    Home, Search, Heart, User, Grid3X3, Building2,
+    ChevronLeft, Bell, Settings, LogOut, Menu, X, MessageCircle
 } from 'lucide-react';
+import useUnreadMessages from '../hooks/useUnreadMessages';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 
 // Hook to detect mobile
@@ -62,12 +64,20 @@ export const MobileAppHeader = ({ title, showBack = false, rightAction, onBack }
 export const GuestBottomNav = () => {
     const location = useLocation();
     const { user } = useAuth();
+    const t = useT();
+    // Guests and hosts (in travelling mode) share the same trips / saved / profile screens.
+    const inTravel = !!user && ['guest', 'host'].includes(user.role);
     
+    const unread = useUnreadMessages(inTravel);
     const tabs = [
         { id: 'home', path: '/', icon: Home, label: 'Home' },
-        { id: 'search', path: '/explore', icon: Search, label: 'Explore' },
-        { id: 'saved', path: user?.role === 'guest' ? '/dashboard?view=saved' : '/login?redirect=%2Fdashboard%3Fview%3Dsaved', icon: Heart, label: 'Saved' },
-        { id: 'profile', path: user ? (user.role === 'guest' ? '/dashboard?view=account' : homeFor(user.role)) : '/login', icon: User, label: user ? 'Profile' : 'Login' },
+        // Signed in: Messages replaces Explore (search is on Home), so the host is always one tap away.
+        inTravel ? { id: 'messages', path: '/dashboard?view=messages', icon: MessageCircle, label: 'Messages', badge: unread }
+            : { id: 'search', path: '/explore', icon: Search, label: 'Explore' },
+        ...(user?.role === 'host' ? [{ id: 'hosting', path: '/host/dashboard', icon: Building2, label: 'Hosting' }]
+            : user?.role === 'super_admin' ? [] : [{ id: 'host', path: user ? '/host-your-home' : '/login?role=host&mode=register', icon: Building2, label: 'Host', highlight: true }]),
+        { id: 'saved', path: inTravel ? '/dashboard?view=saved' : '/login?redirect=%2Fdashboard%3Fview%3Dsaved', icon: Heart, label: 'Saved' },
+        { id: 'profile', path: user ? (inTravel ? '/dashboard?view=account' : homeFor(user.role)) : '/login', icon: User, label: user ? 'Profile' : 'Login' },
     ];
     
     return (
@@ -80,12 +90,19 @@ export const GuestBottomNav = () => {
                         <Link 
                             key={tab.id}
                             to={tab.path}
-                            className={`flex flex-col items-center justify-center gap-1 px-4 py-2 min-w-[64px] transition-colors ${
+                            className={`flex flex-col items-center justify-center gap-1 px-2 py-2 min-w-[56px] transition-colors ${
                                 isActive ? 'text-primary' : 'text-stone-400'
                             }`}
                         >
-                            <Icon className={`h-6 w-6 ${isActive ? 'stroke-[2.5px]' : ''}`} />
-                            <span className="text-[10px] font-medium">{tab.label}</span>
+                            {tab.highlight ? (
+                                <span className="relative"><Icon className="h-6 w-6 text-emerald-600" /><span className="absolute -top-1.5 -right-4 text-[8px] font-bold bg-emerald-600 text-white rounded-full px-1">0%</span></span>
+                            ) : (
+                                <span className="relative">
+                                    <Icon className={`h-6 w-6 ${isActive ? 'stroke-[2.5px]' : ''}`} />
+                                    {tab.badge > 0 && <span className="absolute -top-1.5 -right-2.5 h-4 min-w-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center" data-testid="nav-unread">{tab.badge > 9 ? '9+' : tab.badge}</span>}
+                                </span>
+                            )}
+                            <span className={`text-[10px] font-medium ${tab.highlight ? 'text-emerald-700' : ''}`}>{t(tab.label)}</span>
                         </Link>
                     );
                 })}            </div>

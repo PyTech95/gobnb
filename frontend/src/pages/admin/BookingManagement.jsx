@@ -331,15 +331,15 @@ const BookingManagement = () => {
                                         </span>
                                     </div>
                                     <div className="flex justify-between items-center mt-2 text-sm">
-                                        <span className="text-stone-500">Platform Commission (15%)</span>
+                                        <span className="text-stone-500">Host commission</span>
                                         <span className="text-stone-600">
-                                            ₹{((selectedBooking.total_price || 0) * 0.15).toLocaleString('en-IN')}
+                                            ₹{Number(selectedBooking.host_commission || 0).toLocaleString('en-IN')}
                                         </span>
                                     </div>
                                     <div className="flex justify-between items-center mt-1 text-sm">
-                                        <span className="text-stone-500">Host Earnings (85%)</span>
+                                        <span className="text-stone-500">Host earnings</span>
                                         <span className="text-green-600 font-bold">
-                                            ₹{((selectedBooking.total_price || 0) * 0.85).toLocaleString('en-IN')}
+                                            ₹{Number(selectedBooking.host_payout ?? selectedBooking.subtotal ?? 0).toLocaleString('en-IN')}
                                         </span>
                                     </div>
                                 </div>

@@ -3,6 +3,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
+import StayOptionsFields from '@/components/host/StayOptionsFields';
 
 const Step5Rules = ({ formData, updateFormData }) => {
     const safetyFeatures = [
@@ -76,6 +77,31 @@ const Step5Rules = ({ formData, updateFormData }) => {
                         />
                         <label htmlFor="children" className="text-sm cursor-pointer">Child Friendly</label>
                     </div>
+                    <div className="flex items-center space-x-2">
+                        <Checkbox
+                            id="couple"
+                            checked={!!formData.couple_friendly}
+                            onCheckedChange={(checked) => updateFormData({ couple_friendly: checked })}
+                            data-testid="rule-couple-friendly"
+                        />
+                        <label htmlFor="couple" className="text-sm cursor-pointer">Couple Friendly (unmarried couples welcome)</label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                        <Checkbox
+                            id="localid"
+                            checked={!!formData.local_id_accepted}
+                            onCheckedChange={(checked) => updateFormData({ local_id_accepted: checked })}
+                            data-testid="rule-local-id"
+                        />
+                        <label htmlFor="localid" className="text-sm cursor-pointer">Local ID Accepted (guests from the same city)</label>
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <Label className="text-base font-semibold">Payment & day use</Label>
+                <div className="mt-3">
+                    <StayOptionsFields value={formData} onChange={updateFormData} basePrice={formData.price_per_night || formData.base_price} />
                 </div>
             </div>
 

@@ -13,6 +13,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import { API } from '../../lib/config';
+import DateChangeRequests from '../../components/host/DateChangeRequests';
 
 
 const HostBookings = () => {
@@ -34,65 +35,9 @@ const HostBookings = () => {
             setBookings(res.data);
         } catch (error) {
             console.error('Failed to fetch bookings', error);
-            // Mock data for demo
-            setBookings([
-                {
-                    id: '1',
-                    property_name: 'Azure Coastal Villa',
-                    property_image: 'https://images.unsplash.com/photo-1613490493576-7fde63acd811?w=400',
-                    guest_name: 'Rahul Sharma',
-                    guest_avatar: null,
-                    check_in: new Date(Date.now() + 86400000 * 2).toISOString(),
-                    check_out: new Date(Date.now() + 86400000 * 5).toISOString(),
-                    guests: 4,
-                    nights: 3,
-                    total_price: 45000,
-                    status: 'pending',
-                    created_at: new Date().toISOString()
-                },
-                {
-                    id: '2',
-                    property_name: 'Tranquil Zen Resort',
-                    property_image: 'https://images.unsplash.com/photo-1571896349842-6e5a513e610a?w=400',
-                    guest_name: 'Priya Patel',
-                    guest_avatar: null,
-                    check_in: new Date(Date.now() + 86400000 * 7).toISOString(),
-                    check_out: new Date(Date.now() + 86400000 * 10).toISOString(),
-                    guests: 2,
-                    nights: 3,
-                    total_price: 45000,
-                    status: 'confirmed',
-                    created_at: new Date(Date.now() - 86400000).toISOString()
-                },
-                {
-                    id: '3',
-                    property_name: 'Urban Chic Studio',
-                    property_image: 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=400',
-                    guest_name: 'Amit Kumar',
-                    guest_avatar: null,
-                    check_in: new Date(Date.now() - 86400000 * 10).toISOString(),
-                    check_out: new Date(Date.now() - 86400000 * 7).toISOString(),
-                    guests: 2,
-                    nights: 3,
-                    total_price: 19500,
-                    status: 'completed',
-                    created_at: new Date(Date.now() - 86400000 * 15).toISOString()
-                },
-                {
-                    id: '4',
-                    property_name: 'Snowy Peaks Chalet',
-                    property_image: 'https://images.unsplash.com/photo-1510798831971-661eb04b3739?w=400',
-                    guest_name: 'Sneha Reddy',
-                    guest_avatar: null,
-                    check_in: new Date(Date.now() + 86400000 * 14).toISOString(),
-                    check_out: new Date(Date.now() + 86400000 * 18).toISOString(),
-                    guests: 6,
-                    nights: 4,
-                    total_price: 100000,
-                    status: 'cancelled',
-                    created_at: new Date(Date.now() - 86400000 * 2).toISOString()
-                }
-            ]);
+            // Never show made-up bookings: an error just leaves the list empty.
+            setBookings([]);
+            toast.error('Could not load bookings. Pull down to retry.');
         } finally {
             setLoading(false);
         }
@@ -137,6 +82,7 @@ const HostBookings = () => {
 
     return (
         <div className="p-4 space-y-4">
+            <DateChangeRequests onChanged={fetchBookings} />
             {/* Stats Row */}
             <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
                 {[
@@ -247,6 +193,8 @@ const HostBookings = () => {
                                 <div className="flex items-center justify-between mt-4 pt-3 border-t border-stone-100">
                                     <div>
                                         <span className="text-lg font-bold text-stone-900">₹{booking.total_price?.toLocaleString('en-IN')}</span>
+                                        {booking.host_collects_at_property > 0 && <span className="block text-xs font-semibold text-amber-700">Collect ₹{Math.round(booking.host_collects_at_property).toLocaleString('en-IN')} at check-in</span>}
+                                        {booking.booking_type === 'day_use' && <span className="block text-xs font-semibold text-sky-700">☀️ Day use</span>}
                                         <span className="text-stone-500 text-sm"> • {booking.nights} nights</span>
                                     </div>
                                     

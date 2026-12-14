@@ -102,7 +102,7 @@ const DashboardOverview = () => {
                     <CardContent>
                         <div className="text-3xl font-bold text-stone-900">₹{(stats?.platformRevenue || 0).toLocaleString('en-IN')}</div>
                         <p className="text-xs text-stone-500 mt-1">
-                            {stats?.commissionRate || 15}% commission
+                            {stats?.commissionRate ?? 0}% host commission
                         </p>
                     </CardContent>
                 </Card>

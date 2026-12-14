@@ -8,6 +8,7 @@ import { Landmark } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, errorMessage } from '../../lib/api';
 import AccountSettings from '../../components/features/AccountSettings';
+import NotificationSettings from '../../components/features/NotificationSettings';
 
 const PayoutDetails = () => {
     const [d, setD] = useState(null);
@@ -66,6 +67,7 @@ const HostSettings = () => (
         </div>
         <PayoutDetails />
         <AccountSettings />
+        <NotificationSettings />
     </div>
 );
 
